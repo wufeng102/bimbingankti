@@ -1090,8 +1090,9 @@ function timeline(stages, admin) {
     if (s.state === 'accepted' && s.rounds.length > 1) {
       body += '<details><summary>Riwayat revisi tahap ini (' + (s.rounds.length - 1) + ' revisi sebelum diterima)</summary>' + s.rounds.map(function (r) { return roundHtml(r, admin); }).join('') + '</details>';
     } else body += s.rounds.map(function (r) { return roundHtml(r, admin); }).join('');
-    if (!admin && (s.state === 'open' || s.state === 'revision'))
-      body += '<label class="drop"><input type="file" accept=".docx" hidden data-chg="pick" data-key="' + s.key + '"><b>' + (s.state === 'revision' ? 'Unggah revisi (DOCX)' : 'Pilih berkas DOCX') + '</b><small>Maksimal ' + S.me.config.maxMb + ' MB</small></label>';
+    if (!admin && (s.state === 'open' || s.state === 'revision')) {
+      if (s.key === 'acc-submit') body += '<label class="f">Jurnal tujuan terbit<input class="inp" id="jt-acc" maxlength="150" placeholder="nama jurnal yang akan Anda tuju" value="' + esc(S.me.profile.jurnalTarget || '') + '"></label>';
+      body += '<label class="drop"><input type="file" accept=".docx" hidden data-chg="pick" data-key="' + s.key + '"><b>' + (s.state === 'revision' ? 'Unggah revisi (DOCX)' : 'Pilih berkas DOCX') + '</b><small>Maksimal ' + S.me.config.maxMb + ' MB</small></label>'; }
     if (!admin && s.state === 'submitted') {
       var last = s.rounds[s.rounds.length - 1];
       body += '<div class="banner"><b>Dokumen terkirim.</b><p class="muted" style="margin:4px 0 10px;font-size:.9rem">Kabari dosen agar segera diperiksa.</p>' +
@@ -1458,12 +1459,10 @@ function aiExtraHtml(ai) {
 function karyaModal() {
   var adm = S.me && S.me.role === 'admin', p = adm ? S.detail.profile : S.me.profile;
   var opts = p.jenjang === 'S1' ? ['Skripsi', 'Artikel'] : p.jenjang === 'S2' ? ['Tesis', 'Artikel'] : ['Skripsi', 'Tesis', 'Artikel'];
-  var isA = p.jenis === 'Artikel';
   openModal('<div class="card mdbox"><h2 style="margin:0">' + (adm ? 'Ubah jenis dan judul' : 'Ubah judul') + '</h2>' +
     '<p class="muted">' + esc(p.nama) + ', ' + esc(p.jenjang) + '.' + (adm ? '' : ' Jenis karya ilmiah (skripsi atau artikel) diubah oleh dosen pembimbing. Hubungi dosen bila ingin berganti jenis.') + '</p>' +
     (adm ? '<label class="f">Jenis karya ilmiah<select class="inp" id="ky_jenis" data-chg="karyaJenis">' + opts.map(function (o) { return '<option' + (o === p.jenis ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>' : '') +
     '<label class="f">Judul<textarea class="inp" id="ky_judul" maxlength="300" style="min-height:96px">' + esc(p.judul) + '</textarea></label>' +
-    '<div id="ky_jur"' + (isA ? '' : ' hidden') + '><label class="f">Jurnal tujuan terbit<input class="inp" id="ky_jt" maxlength="150" value="' + esc(p.jurnalTarget || '') + '"></label></div>' +
     '<div id="ky_warn" hidden><p class="muted">Tahapan bimbingan akan mengikuti jenis yang baru. Naskah dan catatan yang sudah ada tidak dihapus: tetap tersimpan dan tetap tampil di Catatan Bimbingan. Tahap Pengajuan Judul tetap dipakai.</p></div>' +
     '<div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px"><button class="btn" data-act="mdClose">Batal</button>' +
     '<button class="btn primary" data-act="karyaSave">Simpan</button></div></div>');
@@ -1629,7 +1628,6 @@ function regFieldsUji() {
     '<div class="grid2"><label class="f">Jenis karya ilmiah<select class="inp" name="jenis" data-chg="ujiJenis" required><option value="">Pilih</option><option>Skripsi</option><option>Tesis</option><option>Artikel</option></select></label>' +
     '<label class="f">Tahap yang akan diuji<select class="inp" name="siklus" required><option value="">Pilih</option><option value="sempro">Seminar Proposal</option><option value="sidang">Sidang Akhir</option></select></label></div>' +
     '<div id="ujiJenj" hidden><label class="f">Jenjang<select class="inp" name="jenjang"><option>S1</option><option>S2</option><option>S3</option></select></label></div>' +
-    '<div id="ujiJur" hidden><label class="f">Jika artikel, akan terbit di jurnal apa?<input class="inp" name="jurnalTarget" maxlength="150" placeholder="nama jurnal tujuan"></label></div>' +
     '<label class="f">Judul skripsi / tesis / artikel<textarea class="inp" name="judul" required minlength="10" maxlength="300" style="min-height:84px"></textarea></label>' +
     '<div class="grid2"><label class="f">No. WhatsApp<input class="inp" name="wa" type="tel" required placeholder="08xxxxxxxxxx" autocomplete="tel"></label>' +
     '<label class="f">Email<input class="inp" name="email" type="email" required autocomplete="email"></label></div>';
@@ -1803,13 +1801,12 @@ var ACT = {
   karyaEdit: function () { karyaModal(); },
   karyaSave: function () {
     var adm = S.me && S.me.role === 'admin', p = adm ? S.detail.profile : S.me.profile;
-    var judul = ($('#ky_judul').value || '').replace(/\s+/g, ' ').trim(), jenis = adm ? $('#ky_jenis').value : p.jenis, jt = ($('#ky_jt').value || '').trim();
+    var judul = ($('#ky_judul').value || '').replace(/\s+/g, ' ').trim(), jenis = adm ? $('#ky_jenis').value : p.jenis;
     if (judul.length < 10) return toast('Judul minimal 10 karakter.', 'err');
-    if (jenis === 'Artikel' && jt.length < 3) return toast('Jurnal tujuan terbit wajib diisi untuk artikel.', 'err');
-    if (jenis === p.jenis && judul === p.judul && jt === (p.jurnalTarget || '')) { closeModal(); return; }
+    if (jenis === p.jenis && judul === p.judul) { closeModal(); return; }
     if (jenis !== p.jenis && !confirm('Ubah jenis dari ' + p.jenis + ' menjadi ' + jenis + '?\n\nTahapan bimbingan berganti mengikuti ' + jenis + '. Naskah dan catatan lama tetap tersimpan.')) return;
     return guard(async function () {
-      await api('editKarya', { userId: adm ? p.id : undefined, judul: judul, jenis: jenis, jurnalTarget: jt });
+      await api('editKarya', { userId: adm ? p.id : undefined, judul: judul, jenis: jenis });
       closeModal();
       if (adm) { await loadDetail(p.id); await loadList(); } else { S.me = Object.assign(await api('me'), { role: 'student' }); }
       render(); toast('Data karya ilmiah diperbarui.');
@@ -2037,8 +2034,8 @@ var ACT = {
 
 var CHG = {
   karyaJenis: function (el) {
-    var p = S.detail.profile, a = el.value === 'Artikel';
-    $('#ky_jur').hidden = !a; $('#ky_warn').hidden = (el.value === 'Artikel') === (p.jenis === 'Artikel');
+    var p = S.detail.profile;
+    $('#ky_warn').hidden = (el.value === 'Artikel') === (p.jenis === 'Artikel');
   },
   skSel: function (el) {
     var v = el.value, f = el.form, btn = f && f.querySelector('button.primary');
@@ -2046,8 +2043,7 @@ var CHG = {
     if (btn) btn.disabled = v === 'belum';
   },
   ujiJenis: function (el) {
-    var a = el.value === 'Artikel'; $('#ujiJenj').hidden = !a; $('#ujiJur').hidden = !a;
-    var j = $('#ujiJur input'); if (j) j.required = a;
+    var a = el.value === 'Artikel'; $('#ujiJenj').hidden = !a;
   },
   ujchk: function (el) {
     var id = el.dataset.id, i = +el.dataset.i, off = ujOff(id), k = off.indexOf(i);
@@ -2074,9 +2070,11 @@ var CHG = {
     if (!/\.docx$/i.test(f.name)) { el.value = ''; return toast('Format berkas harus DOCX.', 'err'); }
     if (f.size > S.me.config.maxMb * 1048576) { el.value = ''; return toast('Ukuran berkas melebihi ' + S.me.config.maxMb + ' MB.', 'err'); }
     var stage = S.me.stages.filter(function (s) { return s.key === key; })[0];
+    var jt = key === 'acc-submit' ? ($('#jt-acc') ? $('#jt-acc').value.trim() : '') : '';
+    if (key === 'acc-submit' && jt.length < 3) { el.value = ''; return toast('Isi dahulu nama jurnal tujuan terbit.', 'err'); }
     if (!confirm('Kirim "' + f.name + '" untuk tahap ' + stage.label + '?')) { el.value = ''; return; }
     return guard(async function () {
-      var r = await api('upload', { stageKey: key, fileName: f.name, b64: await toB64(f) });
+      var r = await api('upload', { stageKey: key, jurnalTarget: jt, fileName: f.name, b64: await toB64(f) });
       S.open[key] = true; await loadMe(); render(); toast('Dokumen terkirim. Klik tombol WhatsApp untuk mengabari dosen.');
     }, 'Mengunggah dokumen…');
   },
