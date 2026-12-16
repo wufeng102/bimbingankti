@@ -614,6 +614,7 @@ function header() {
   var adm = S.me && S.me.role === 'admin', stu = S.me && S.me.role === 'student', items = '', chip = '';
   if (stu) items = nav('student', 'Dashboard') + nav('lib', 'Perpustakaan');
   if (adm) items = nav('adminList', 'Mahasiswa') + nav('lib', 'Perpustakaan' + (pendCount() ? '<i class="bdg">' + pendCount() + '</i>' : ''));
+  if (window.RS) items += RS.navItem(); /* modul riset */
   if (S.me) { var nm = stu ? S.me.profile.nama : S.me.config.adminName; chip = '<div class="uchip">' + avatar(nm) + '<span>' + esc(stu ? nm.split(' ')[0] : 'Dosen pembimbing') + '</span></div>'; }
   return '<header class="top"><div class="in"><div class="brand"><img class="lgm" src="logo.png" alt="E-Theses" width="40" height="40"><span class="bt"><b>E-Theses Application</b><small>' +
     (S.me ? 'Pembimbing: ' + esc(S.me.config.adminName) : 'Universitas Muhammadiyah Bengkulu') + '</small></span></div>' +
@@ -622,6 +623,7 @@ function header() {
 function tabbar() {
   if (!S.me) return '';
   var stu = S.me.role === 'student', it = stu ? [['student', 'Dashboard', ICO.home], ['lib', 'Perpustakaan', ICO.lib]] : [['adminList', 'Mahasiswa', ICO.users], ['lib', 'Perpustakaan', ICO.lib]];
+  if (window.RS) it = RS.tabbar(it); /* modul riset */
   return '<nav class="tabbar">' + it.map(function (x) {
     var on = S.view === x[0] || (x[0] === 'adminList' && S.view === 'adminDetail');
     return '<button class="' + (on ? 'on' : '') + '" data-act="go" data-v="' + x[0] + '">' + x[2] + '<span>' + x[1] + (x[0] === 'lib' && S.me.role === 'admin' && pendCount() ? '<i class="bdg">' + pendCount() + '</i>' : '') + '</span></button>';
@@ -642,6 +644,7 @@ function render() {
   else if (v === 'lib') h = libView();
   else if (v === 'deposit') h = depositView();
   else if (v === 'depDone') h = msgView('✉️', 'Cek email Anda', 'Kami mengirim tautan konfirmasi ke <b>' + esc(S.pendingEmail) + '</b>. Setelah email dikonfirmasi, dosen pembimbing memeriksa karya Anda sebelum terbit di perpustakaan. Periksa juga folder spam.', '<button class="btn primary" data-act="toLogin">Selesai</button>');
+  else if (v === 'riset' && window.RS) h = RS.view(); /* modul riset */
   else if (v === 'verify') h = verifyView();
   else if (v === 'adminList') h = adminListView();
   else if (v === 'adminDetail') h = adminDetailView();
@@ -2279,5 +2282,6 @@ setInterval(function () {
   render();
 })();
 </script>
+<script src="riset.js"></script>
 </body>
 </html>
