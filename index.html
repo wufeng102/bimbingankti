@@ -609,7 +609,6 @@ function header() {
   var adm = S.me && S.me.role === 'admin', stu = S.me && S.me.role === 'student', items = '', chip = '';
   if (stu) items = nav('student', 'Dashboard') + nav('lib', 'Perpustakaan');
   if (adm) items = nav('adminList', 'Mahasiswa') + nav('lib', 'Perpustakaan' + (pendCount() ? '<i class="bdg">' + pendCount() + '</i>' : ''));
-  if (window.RS) items += RS.navItem(); /* modul riset */
   if (S.me) { var nm = stu ? S.me.profile.nama : S.me.config.adminName; chip = '<div class="uchip">' + avatar(nm) + '<span>' + esc(stu ? nm.split(' ')[0] : 'Dosen pembimbing') + '</span></div>'; }
   return '<header class="top"><div class="in"><div class="brand"><img class="lgm" src="logo.png" alt="E-Theses" width="40" height="40"><span class="bt"><b>E-Theses Application</b><small>' +
     (S.me ? 'Pembimbing: ' + esc(S.me.config.adminName) : 'Universitas Muhammadiyah Bengkulu') + '</small></span></div>' +
@@ -618,7 +617,6 @@ function header() {
 function tabbar() {
   if (!S.me) return '';
   var stu = S.me.role === 'student', it = stu ? [['student', 'Dashboard', ICO.home], ['lib', 'Perpustakaan', ICO.lib]] : [['adminList', 'Mahasiswa', ICO.users], ['lib', 'Perpustakaan', ICO.lib]];
-  if (window.RS) it = RS.tabbar(it); /* modul riset */
   return '<nav class="tabbar">' + it.map(function (x) {
     var on = S.view === x[0] || (x[0] === 'adminList' && S.view === 'adminDetail');
     return '<button class="' + (on ? 'on' : '') + '" data-act="go" data-v="' + x[0] + '">' + x[2] + '<span>' + x[1] + (x[0] === 'lib' && S.me.role === 'admin' && pendCount() ? '<i class="bdg">' + pendCount() + '</i>' : '') + '</span></button>';
@@ -639,7 +637,7 @@ function render() {
   else if (v === 'lib') h = libView();
   else if (v === 'deposit') h = depositView();
   else if (v === 'depDone') h = msgView('✉️', 'Cek email Anda', 'Kami mengirim tautan konfirmasi ke <b>' + esc(S.pendingEmail) + '</b>. Setelah email dikonfirmasi, dosen pembimbing memeriksa karya Anda sebelum terbit di perpustakaan. Periksa juga folder spam.', '<button class="btn primary" data-act="toLogin">Selesai</button>');
-  else if (v === 'riset' && window.RS) h = RS.view(); /* modul riset */
+  else if (v === 'verify') h = verifyView();
   else if (v === 'adminList') h = adminListView();
   else if (v === 'adminDetail') h = adminDetailView();
   $('#app').innerHTML = header() + '<main class="wrap">' + h + (v === 'boot' ? '' : '<footer class="foot"><div class="tb"></div><img src="logo.png" alt="" width="44" height="44"><b>E-Theses</b><small>Klinik Skripsi-Tesis-Artikel by Andi Azhar</small><small>Universitas Muhammadiyah Bengkulu</small></footer>') + '</main>' + tabbar();
@@ -692,6 +690,8 @@ function roundHtml(rd, admin) {
   var f = (admin ? '<button class="lnk" data-act="view" data-id="' + rd.id + '" data-name="' + esc(rd.fileName) + '"><b>👁 Baca naskah</b></button>' : '') +
     '<button class="lnk" data-act="dl" data-kind="sub" data-id="' + rd.id + '">⬇ ' + esc(rd.fileName) + '</button>';
   if (rd.hasNotePdf) f += '<button class="lnk" data-act="dl" data-kind="note" data-id="' + rd.id + '">⬇ Catatan (PDF)</button>';
+  if (rd.hasStamp) f += '<button class="lnk" data-act="dl" data-kind="stamp" data-id="' + rd.id + '"><b>⬇ Naskah bertanda persetujuan (DOCX)</b></button>';
+  if (admin && rd.hasStampPng) f += '<button class="lnk" data-act="dl" data-kind="stamppng" data-id="' + rd.id + '">⬇ Stempel bertanggal (PNG)</button>';
   if (rd.lecturerFileName) f += '<button class="lnk" data-act="dl" data-kind="lec" data-id="' + rd.id + '">⬇ Berkas dari dosen</button>';
   return '<div class="round"><div class="rhead"><b>Pengajuan ke-' + rd.version + '</b>' + tag + '<small>' + fmt(rd.submittedAt) + '</small></div><div class="rfiles">' + f + '</div>' +
     (rd.note ? '<div class="note"><small>' + (isUji((S.me && S.me.profile) || (S.view === 'adminDetail' && S.detail && S.detail.profile)) ? 'Catatan penguji' : 'Catatan pembimbing') + '</small><p>' + esc(rd.note) + '</p></div>' : '') +
@@ -1246,16 +1246,18 @@ function drawingXml(rid, id, wCm, hCm, maxW, maxH) {
     '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
 }
 /* isi satu template: V = nilai penanda, rows = [{NO,TGL,CAT,...}], ttd = {mime,b64} */
-async function fillDocx(tplName, V, rowKey, rows, minRows, ttd, sizes) {
+async function fillDocx(tplName, V, rowKey, rows, minRows, ttd, sizes, sigImg) {
   await ensureZip();
   var res = await fetch(TPL_BASE + tplName, { cache: 'no-cache' });
   if (!res.ok) throw new Error('Template ' + tplName + ' tidak ditemukan di situs. Unggah folder templates/ ke repositori.');
   var zip = await window.JSZip.loadAsync(await res.arrayBuffer());
   var xml = await zip.file('word/document.xml').async('string');
-  var dims = null, ttdBytes = null;
+  var dims = null, ttdBytes = null, sdims = null, sBytes = null;
   if (ttd && ttd.b64) { ttdBytes = b64bytes(ttd.b64); dims = imgDims(ttdBytes); }
+  if (sigImg && sigImg.b64) { sBytes = b64bytes(sigImg.b64); sdims = imgDims(sBytes); }
   var n = 100;
   function pic(box) { return dims ? drawingXml('rIdTtdSig', ++n, dims.w, dims.h, box[0], box[1]) : ''; }
+  function picBig(box) { return sdims ? drawingXml('rIdSigDig', ++n, sdims.w, sdims.h, box[0], box[1]) : pic(box); } /* TTD: blok tanda tangan digital bila ada, selain itu gambar TTD */
   function sub(s, tag, val, raw) {
     if (raw) return s.replace(new RegExp('<w:t[^>]*>\\{\\{' + tag + '\\}\\}</w:t>', 'g'), function () { return val; });
     return s.split('{{' + tag + '}}').join(xLines(val));
@@ -1276,7 +1278,7 @@ async function fillDocx(tplName, V, rowKey, rows, minRows, ttd, sizes) {
     xml = xml.replace(re, function () { return out; });
   }
   Object.keys(V).forEach(function (k) { xml = sub(xml, k, V[k]); });
-  xml = xml.replace(/<w:t[^>]*>\{\{TTD\}\}<\/w:t>/g, function () { return pic(sizes.ttd); });
+  xml = xml.replace(/<w:t[^>]*>\{\{TTD\}\}<\/w:t>/g, function () { return picBig(sizes.ttd); });
   zip.file('word/document.xml', xml);
   if (dims) {
     var ext = dims.ext === 'jpeg' ? 'jpeg' : 'png', mt = ext === 'jpeg' ? 'image/jpeg' : 'image/png';
@@ -1287,6 +1289,13 @@ async function fillDocx(tplName, V, rowKey, rows, minRows, ttd, sizes) {
     var ct = await zip.file('[Content_Types].xml').async('string');
     if (ct.indexOf('Extension="' + ext + '"') < 0) ct = ct.replace('<Override', '<Default Extension="' + ext + '" ContentType="' + mt + '"/><Override');
     zip.file('[Content_Types].xml', ct);
+  }
+  if (sdims) {
+    zip.file('word/media/sig_digital.png', sBytes);
+    var rels2 = await zip.file('word/_rels/document.xml.rels').async('string');
+    zip.file('word/_rels/document.xml.rels', rels2.replace('</Relationships>', '<Relationship Id="rIdSigDig" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/sig_digital.png"/></Relationships>'));
+    var ct2 = await zip.file('[Content_Types].xml').async('string');
+    if (ct2.indexOf('Extension="png"') < 0) zip.file('[Content_Types].xml', ct2.replace('<Override', '<Default Extension="png" ContentType="image/png"/><Override'));
   }
   return zip;
 }
@@ -1299,19 +1308,102 @@ function blankoNote(s) {
   t = t.split('\n').filter(function (l) { return !/^\s*(Assalamu|Yth\.|Kepada Yth)/i.test(l); }).join('\n');
   return t.replace(/\n{3,}/g, '\n\n').trim();
 }
+/* ---------- Tanda tangan digital (kunci + QR) dan stempel persetujuan ---------- */
+async function ensureQr() { if (!window.qrcode) await loadScript('qr.min.js'); }
+function sigBase() {
+  var u = (S.me && S.me.config && S.me.config.siteUrl) || (location.origin + location.pathname);
+  return String(u).replace(/[?#].*$/, '').replace(/index\.html$/, '').replace(/\/?$/, '/');
+}
+var BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+function fmtWibLong(iso) {
+  var w = new Date(new Date(iso).getTime() + 7 * 3600000);
+  return w.getUTCDate() + ' ' + BLN[w.getUTCMonth()] + ' ' + w.getUTCFullYear() + ', ' + ('0' + w.getUTCHours()).slice(-2) + '.' + ('0' + w.getUTCMinutes()).slice(-2) + ' WIB';
+}
+function cvRound(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
+function cvKey(x, cx, cy, s, col) {
+  x.save(); x.translate(cx, cy); x.rotate(-Math.PI / 4); x.strokeStyle = col; x.fillStyle = col; x.lineWidth = 6 * s; x.lineCap = 'round'; x.lineJoin = 'round';
+  x.beginPath(); x.arc(-22 * s, 0, 14 * s, 0, Math.PI * 2); x.stroke();
+  x.beginPath(); x.moveTo(-8 * s, 0); x.lineTo(34 * s, 0); x.moveTo(22 * s, 0); x.lineTo(22 * s, 12 * s); x.moveTo(33 * s, 0); x.lineTo(33 * s, 9 * s); x.stroke();
+  x.restore();
+}
+/* gambar blok tanda tangan digital: sig = {code, signedAt, signer, signerTitle, fp} dari server */
+async function sigImage(sig) {
+  if (!sig || !sig.code) return null;
+  try {
+    await ensureQr();
+    var W = 1200, H = 500, NAVY = '#1f3c59', GOLD = '#b07d1e', c = document.createElement('canvas'); c.width = W; c.height = H;
+    var x = c.getContext('2d');
+    cvRound(x, 5, 5, W - 10, H - 10, 36); x.fillStyle = '#ffffff'; x.fill(); x.lineWidth = 6; x.strokeStyle = NAVY; x.stroke();
+    var qr = qrcode(0, 'M'); qr.addData(sigBase() + '?cek=' + sig.code); qr.make();
+    var n = qr.getModuleCount(), q = 3, cell = Math.max(6, Math.floor(400 / (n + q * 2))), size = cell * (n + q * 2), ox = 40, oy = Math.round((H - size) / 2);
+    x.fillStyle = '#ffffff'; x.fillRect(ox, oy, size, size); x.fillStyle = '#000000';
+    for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (qr.isDark(r, k)) x.fillRect(ox + (k + q) * cell, oy + (r + q) * cell, cell, cell);
+    var F = 'Arial, Helvetica, sans-serif', x0 = ox + size + 34, maxW = W - 40 - x0;
+    var lines = [
+      ['Ditandatangani digital', 'bold 47px ' + F, NAVY, 62, true],
+      [sig.signer, 'bold 54px ' + F, '#111111', 66],
+      [sig.signerTitle, '41px ' + F, '#333333', 54],
+      [fmtWibLong(sig.signedAt), '38px ' + F, '#333333', 54],
+      ['Kode ' + sig.code, 'bold 41px ' + F, NAVY, 52],
+      ['Sidik jari ' + sig.fp, '31px ' + F, '#666666', 40]
+    ];
+    var total = lines.reduce(function (a, l) { return a + l[3]; }, 0), y = Math.round((H - total) / 2) + 44;
+    lines.forEach(function (l) {
+      x.font = l[1]; x.fillStyle = l[2]; var tx = x0;
+      if (l[4]) { cvKey(x, x0 + 24, y - 14, 1.05, GOLD); tx = x0 + 66; }
+      var t = l[0]; while (x.measureText(t).width > maxW - (tx - x0) && t.length > 4) t = t.slice(0, -2);
+      x.fillText(t, tx, y); y += l[3];
+    });
+    return { mime: 'image/png', b64: c.toDataURL('image/png').split(',')[1] };
+  } catch (e) { console.error(e); return null; }
+}
+/* stempel persetujuan bertanggal tulisan tangan (tanggal pembubuhan = hari ini, WIB) */
+var STAMP_ST = { 'acc-sempro': 1, 'acc-sidang': 1, 'acc-submit': 1 };
+async function makeStamp() {
+  var img = new Image(); img.src = 'stempel-acc.png'; await img.decode();
+  var ff = new FontFace('TulisanTangan', 'url(fonts/caveat-latin-500-normal.woff2)'); await ff.load(); document.fonts.add(ff);
+  var c = document.createElement('canvas'); c.width = img.width; c.height = img.height; var x = c.getContext('2d');
+  x.drawImage(img, 0, 0);
+  var txt = fmtTglId(new Date().toISOString());
+  x.save(); x.translate(340, 433); x.rotate(-0.03); x.fillStyle = '#1f3c59'; x.font = '64px TulisanTangan'; x.globalAlpha = .93;
+  var px = 0;
+  for (var i = 0; i < txt.length; i++) {
+    var ch = txt.charAt(i); x.save(); x.translate(px, Math.sin(i * 1.7) * 1.8); x.rotate(Math.sin(i * 2.3) * .025); x.fillText(ch, 0, 0); x.restore();
+    px += x.measureText(ch).width + .6;
+  }
+  x.restore();
+  var o = document.createElement('canvas'), s = 900 / c.width; o.width = 900; o.height = Math.round(c.height * s);
+  var ox = o.getContext('2d'); ox.imageSmoothingQuality = 'high'; ox.drawImage(c, 0, 0, o.width, o.height);
+  return o.toDataURL('image/png').split(',')[1];
+}
+/* halaman verifikasi dari QR (publik, tanpa login) */
+function verifyView() {
+  var v = S.cekRes;
+  if (!v) return '<div class="card mk" style="margin-top:40px"><div class="spin"></div><p class="muted">Memeriksa keaslian dokumen…</p></div>';
+  var back = '<a class="btn" href="' + esc(sigBase()) + '">Buka E-Theses Application</a>';
+  if (!v.valid) return msgView('⚠️', 'Kode tidak ditemukan', (v.err ? esc(v.err) : 'Kode ' + esc(S.cek || '') + ' tidak terdaftar pada E-Theses Application. Dokumen ini tidak dapat dipastikan keasliannya.'), back);
+  var rw = function (a, b) { return '<div class="row" style="align-items:flex-start;gap:12px;padding:8px 0;border-top:1px solid var(--line,#e6e8ee)"><small style="flex:0 0 130px">' + a + '</small><b style="font-weight:600;word-break:break-word">' + b + '</b></div>'; };
+  var fp = String(v.hash || '').replace(/(.{8})/g, '$1 ').trim();
+  return '<div class="card" style="margin-top:28px;max-width:640px;margin-left:auto;margin-right:auto"><div class="mk"><div class="big">🔑</div><h2 style="margin:6px 0">Dokumen terverifikasi</h2>' +
+    '<p class="muted" style="max-width:460px">Dokumen dengan kode <b>' + esc(v.code) + '</b> diterbitkan dan ditandatangani secara digital melalui E-Theses Application.</p></div>' +
+    '<div style="margin-top:10px">' + rw('Jenis dokumen', esc(v.docLabel)) + rw('Keterangan', esc(v.title)) + rw('Mahasiswa', esc(v.nama) + ', NPM ' + esc(v.npm) + ' (' + esc(v.jenis) + ' ' + esc(v.jenjang) + ')') + rw('Judul karya', esc(v.judul)) +
+    rw('Penandatangan', esc(v.signer) + ', ' + esc(v.signerTitle)) + rw('Waktu', esc(fmtWibLong(v.signedAt))) + rw('Sidik jari isi', '<span style="font-family:ui-monospace,Menlo,monospace;font-size:.82rem;font-weight:500">' + esc(fp) + '</span>') + '</div>' +
+    '<p class="muted" style="font-size:.85rem;margin-top:12px">Cocokkan kode, nama mahasiswa, dan tanggal di atas dengan yang tercetak pada dokumen Anda. Bila ada yang berbeda, dokumen tersebut bukan hasil penerbitan sistem ini.</p><div class="row" style="justify-content:center;margin-top:8px">' + back + '</div></div>';
+}
 /* Berita acara bimbingan: D = hasil api('catatanBimbingan') */
 async function buildBeritaAcara(D) {
   var m = D.meta, mag = /^S[23]$/i.test(m.jenjang || ''); // S2/S3 (termasuk artikel S2) memakai template tesis
   var rows = D.rows.map(function (r, i) { return { NO: String(r.no) + '.', TGL: r.tanggal, CAT: r.head + (r.catatan ? '\n' + blankoNote(r.catatan) : ''), PARAF: '1' }; });
   var zip = await fillDocx(mag ? 'berita-acara-magister.docx' : 'berita-acara-s1.docx',
-    { NAMA: m.nama, NPM: m.npm, TGLTTD: m.tanggal, DOSEN: m.signName }, 'NO', rows, 5, D.ttd, { ttd: [4.2, 1.5], paraf: [1.2, 0.9] });
+    { NAMA: m.nama, NPM: m.npm, TGLTTD: m.tanggal, DOSEN: m.signName }, 'NO', rows, 5, D.ttd, { ttd: D.sigImg ? [5.6, 2.34] : [7.0, 2.9], paraf: [1.2, 0.9] }, D.sigImg);
   return zip;
 }
 async function makeBlankoBimbingan(milestone, userId) {
   var D = await api('catatanBimbingan', { milestone: milestone, userId: userId || undefined });
+  D.sigImg = await sigImage(D.sig);
   var zip = await buildBeritaAcara(D), blob = await zipOut(zip, 'blob');
   saveBlobAs(blob, 'Berita-Acara-Bimbingan_' + String(D.meta.npm).replace(/\W+/g, '') + '_' + milestone.replace('acc-', '') + '.docx');
-  return { rows: D.rows.length, noTtd: !D.ttd };
+  return { rows: D.rows.length, noTtd: !D.sigImg && !D.ttd };
 }
 /* Persetujuan perbaikan skripsi (mahasiswa uji) */
 function isTesisUji(p) { return /^S[23]$/i.test(p.jenjang || '') && /tesis/i.test(p.jenis || ''); }
@@ -1331,18 +1423,18 @@ async function buildPerbaikan(D) {
     var sd = p.siklus === 'sidang';
     return fillDocx('perbaikan-tesis.docx',
       { NAMA: p.nama, NPM: p.npm, JUDUL: p.judul, JUDULDOK: sd ? 'LEMBAR TELAAH SIDANG TESIS' : 'LEMBAR TELAAH SEMINAR PROPOSAL', UJIAN: sd ? 'Sidang Tesis' : 'Proposal Tesis', TGLTTD: fmtTglId(D.nowIso), DOSEN: D.signName }, 'NO',
-      rows, 1, D.ttd, { ttd: [4.2, 1.8], paraf: [1, 1] });
+      rows, 1, D.ttd, { ttd: [6.6, 2.75], paraf: [1, 1] }, D.sigImg);
   }
   var zip = await fillDocx('perbaikan-skripsi.docx',
     { NAMA: p.nama, NPM: p.npm, JUDUL: p.judul, TGLUJI: D.ujiText || fmtTglId(D.ujiDate || first), TGLTTD: fmtTglId(D.nowIso), DOSEN: D.signName }, 'NO',
-    rows.map(function (r) { r.PARAF = ''; return r; }), 1, D.ttd, { ttd: [3.2, 1.3], paraf: [1, 1] });
+    rows.map(function (r) { r.PARAF = ''; return r; }), 1, D.ttd, { ttd: [6.0, 2.5], paraf: [1, 1] }, D.sigImg);
   return zip;
 }
 function fmtTglId(iso) { var d = new Date(iso), M = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember']; var w = new Date(d.getTime() + 7 * 3600000); return w.getUTCDate() + ' ' + M[w.getUTCMonth()] + ' ' + w.getUTCFullYear(); }
 
 function buildCatatanPdf(D) {
   var J = window.jspdf.jsPDF, doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  var W = 297, H = 210, M = 15, m = D.meta, y = M, logo = dataUrl(D.logo), ttd = dataUrl(D.ttd);
+  var W = 297, H = 210, M = 15, m = D.meta, y = M, logo = dataUrl(D.logo), ttd = dataUrl(D.sigImg || D.ttd), dig = !!D.sigImg;
   /* kepala: logo kanan atas, nama prodi di sisi kiri logo */
   var lw = 0;
   if (logo) {
@@ -1401,14 +1493,14 @@ function buildCatatanPdf(D) {
       if (d.pageNumber > 1) { doc.setFont('helvetica', 'italic'); doc.setFontSize(8.5); doc.setTextColor(90); doc.text('Catatan proses bimbingan: ' + pdfTxt(m.nama) + ', NPM ' + pdfTxt(m.npm), M, 11); doc.setTextColor(0); }
     }
   });
-  var yy = doc.lastAutoTable.finalY + 10, need = 58;
+  var yy = doc.lastAutoTable.finalY + 10, need = 62;
   if (yy + need > H - 14) { doc.addPage(); yy = 24; }
   var bx = W - M - 75;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(11);
   doc.text(pdfTxt(m.kota) + ', ' + pdfTxt(m.tanggal), bx, yy); doc.text('Dosen Pembimbing,', bx, yy + 6);
-  var sy = yy + 9, sh = 24;
+  var sy = yy + 9, sh = dig ? 28 : 24;
   if (ttd) {
-    try { var tp = doc.getImageProperties(ttd), tw2 = sh * tp.width / tp.height; if (tw2 > 60) { tw2 = 60; } var th2 = tw2 * tp.height / tp.width; doc.addImage(ttd, bx, sy + (sh - th2) / 2, tw2, th2); } catch (e) {}
+    try { var tp = doc.getImageProperties(ttd), tw2 = sh * tp.width / tp.height; if (tw2 > 72) { tw2 = 72; } var th2 = tw2 * tp.height / tp.width; doc.addImage(ttd, bx, sy + (sh - th2) / 2, tw2, th2); } catch (e) {}
   }
   doc.setFont('helvetica', 'bold'); doc.text(pdfTxt(m.signName), bx, sy + sh + 6);
   /* nomor halaman */
@@ -1418,11 +1510,12 @@ function buildCatatanPdf(D) {
 }
 async function makeCatatan(milestone, userId) {
   var D = await api('catatanBimbingan', { milestone: milestone, userId: userId || undefined });
+  D.sigImg = await sigImage(D.sig);
   await ensurePdfLib();
   var doc = buildCatatanPdf(D), fn = 'Catatan-Bimbingan_' + String(D.meta.npm).replace(/\W+/g, '') + '_' + milestone.replace('acc-', '') + '.pdf';
   window.__lastCatatan = doc;
   doc.save(fn);
-  return { rows: D.rows.length, noLogo: !D.logo, noTtd: !D.ttd };
+  return { rows: D.rows.length, noLogo: !D.logo, noTtd: !D.sigImg && !D.ttd };
 }
 function catatanCard(list, uid) {
   if (!list || !list.length) return '';
@@ -1735,7 +1828,7 @@ function noteExtra(note) { var m = String(note || '').match(/Catatan tambahan da
 
 function buildRiwayatPdf(D) {
   var J = window.jspdf.jsPDF, doc = new J({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  var W = 210, H = 297, M = 18, y = M, p = D.p, logo = dataUrl(D.logo), ttd = dataUrl(D.ttd), tahap = ujiLbl(p);
+  var W = 210, H = 297, M = 18, y = M, p = D.p, logo = dataUrl(D.logo), ttd = dataUrl(D.sigImg || D.ttd), dig = !!D.sigImg, tahap = ujiLbl(p);
   doc.setTextColor(0);
   if (logo) {
     try { var ip = doc.getImageProperties(logo), lh = 24, lw = lh * ip.width / ip.height; if (lw > 44) { lw = 44; lh = lw * ip.height / ip.width; } doc.addImage(logo, W / 2 - lw / 2, y, lw, lh); y += lh + 4; } catch (e) { y += 2; }
@@ -1774,11 +1867,11 @@ function buildRiwayatPdf(D) {
     y = doc.lastAutoTable.finalY + 8;
   }
   if (D.closing) { doc.setFont('helvetica', 'italic'); doc.setFontSize(10); var cl = doc.splitTextToSize(pdfTxt(D.closing), W - 2 * M); if (y + cl.length * 5 > H - 70) { doc.addPage(); y = 20; } doc.text(cl, M, y); y += cl.length * 5 + 4; }
-  if (y + 46 > H - 14) { doc.addPage(); y = 22; }
-  var bx = W - M - 70;
+  if (y + 50 > H - 14) { doc.addPage(); y = 22; }
+  var bx = W - M - 72;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(pdfTxt(D.kota) + ', ' + fmtWibDate(D.nowIso), bx, y); doc.text('Dosen Penguji,', bx, y + 6);
-  var sy = y + 9, sh = 24;
-  if (ttd) { try { var tp = doc.getImageProperties(ttd), tw = sh * tp.width / tp.height; if (tw > 60) tw = 60; var th = tw * tp.height / tp.width; doc.addImage(ttd, bx, sy + (sh - th) / 2, tw, th); } catch (e) {} }
+  var sy = y + 9, sh = dig ? 28 : 24;
+  if (ttd) { try { var tp = doc.getImageProperties(ttd), tw = sh * tp.width / tp.height; if (tw > 70) tw = 70; var th = tw * tp.height / tp.width; doc.addImage(ttd, bx, sy + (sh - th) / 2, tw, th); } catch (e) {} }
   doc.setFont('helvetica', 'bold'); doc.text(pdfTxt(D.signName), bx, sy + sh + 6);
   /* cap REVISI SELESAI di kiri tanda tangan */
   doc.setDrawColor(0, 110, 60); doc.setTextColor(0, 110, 60); doc.setLineWidth(.8); doc.roundedRect(M, sy + 2, 56, 17, 2, 2);
@@ -1853,10 +1946,17 @@ var ACT = {
   },
   ujiSelesai: function (t) {
     var id = t.dataset.id, d = S.detail, p = d.profile;
-    if (!confirm('Nyatakan revisi ' + p.nama + ' SELESAI?\n\nPDF riwayat revisi (lengkap dengan tanda tangan Anda) dikirim ke emailnya, lalu akunnya ditutup otomatis dan tidak bisa dipakai lagi.')) return;
+    if (!confirm('Nyatakan revisi ' + p.nama + ' SELESAI?\n\nPDF riwayat revisi (lengkap dengan tanda tangan digital Anda) dikirim ke emailnya, lalu akunnya ditutup otomatis dan tidak bisa dipakai lagi.')) return;
     return guard(async function () {
       await ensurePdfLib(); var A = await api('adminAssets'), nowIso = new Date().toISOString(), closing = ($('#ujc-' + id).value || '').trim();
-      var stg = d.stages[0], doc = buildRiwayatPdf({ p: p, rounds: stg.rounds, nowIso: nowIso, logo: A.logo, ttd: A.ttd, signName: A.signName, kota: A.kota, closing: closing });
+      var stg = d.stages[0];
+      var sgn = null;
+      try {
+        sgn = await api('adminSign', { userId: p.id, docType: 'telaah', title: 'Lembar telaah dan riwayat revisi ' + ujiLbl(p) + ' ' + p.jenis, detail: stg.rounds.length + ' pengajuan naskah',
+          content: JSON.stringify({ n: p.nama, p: p.npm, j: p.judul, s: p.siklus, c: closing, r: stg.rounds.map(function (rd) { return [rd.version, rd.decision, rd.decisionAt, rd.note, rd.closingNote]; }) }) });
+      } catch (e) { console.error(e); }
+      var sigImg = await sigImage(sgn);
+      var doc = buildRiwayatPdf({ p: p, rounds: stg.rounds, nowIso: nowIso, logo: A.logo, ttd: A.ttd, sigImg: sigImg, signName: A.signName, kota: A.kota, closing: closing });
       var b64 = doc.output('datauristring').split(',')[1], docxB64 = null, docxBlob = null;
       if ((/skripsi/i.test(p.jenis) && p.jenjang === 'S1') || isTesisUji(p)) {
         var tg = '';
@@ -1864,7 +1964,7 @@ var ACT = {
           tg = prompt('Tanggal ujian untuk blanko Persetujuan Perbaikan (contoh: 6 Maret 2026).\nKosongkan bila ingin memakai tanggal pengiriman temuan pertama.', '');
           if (tg === null) return;
         }
-        var zip = await buildPerbaikan({ p: p, rounds: stg.rounds, nowIso: nowIso, ttd: A.ttd, signName: A.signName, ujiDate: null, ujiText: (tg || '').trim() });
+        var zip = await buildPerbaikan({ p: p, rounds: stg.rounds, nowIso: nowIso, ttd: A.ttd, sigImg: sigImg, signName: A.signName, ujiDate: null, ujiText: (tg || '').trim() });
         docxB64 = await zipOut(zip, 'base64'); docxBlob = await zipOut(zip, 'blob');
       }
       var r = await api('adminUjiDecide', { submissionId: id, decision: 'selesai', closingNote: closing, riwayatPdf: b64, blankoDocx: docxB64 || undefined });
@@ -1872,7 +1972,7 @@ var ACT = {
       store.del('draft_ujx_' + id); store.del('ujm_' + id); store.del('ujo_' + id);
       doc.save('Riwayat-Revisi_' + String(p.npm).replace(/\W+/g, '') + '.pdf');
       await refreshAfter();
-      toast((r.mailed ? 'Revisi dinyatakan selesai, PDF dikirim dan akun ditutup.' : 'Selesai dan akun ditutup, tetapi email gagal dikirim. PDF sudah diunduh ke perangkat Anda.') + (!A.logo || !A.ttd ? ' Catatan: ' + (!A.logo ? 'logo' : '') + (!A.logo && !A.ttd ? ' dan ' : '') + (!A.ttd ? 'tanda tangan' : '') + ' belum diunggah di Pengaturan dokumen.' : ''), r.mailed && A.logo && A.ttd ? '' : 'err');
+      toast((r.mailed ? 'Revisi dinyatakan selesai, PDF dikirim dan akun ditutup.' : 'Selesai dan akun ditutup, tetapi email gagal dikirim. PDF sudah diunduh ke perangkat Anda.') + (!A.logo || !sigImg ? ' Catatan: ' + (!A.logo ? 'logo belum diunggah di Pengaturan dokumen' : '') + (!A.logo && !sigImg ? ' dan ' : '') + (!sigImg ? 'tanda tangan digital gagal dibuat, dokumen memakai gambar TTD' : '') + '.' : ''), r.mailed && A.logo && sigImg ? '' : 'err');
     }, 'Menyusun PDF riwayat dan menutup akun…');
   },
   go: async function (t) {
@@ -2014,14 +2114,22 @@ var ACT = {
   decide: function (t) {
     var id = t.dataset.id, dec = t.dataset.dec, note = $('#note-' + id).value.trim(), nm = S.detail.profile.nama;
     if (dec === 'revisi' && note.length < 10) return toast('Tulis catatan revisi terlebih dahulu.', 'err');
-    if (!confirm(dec === 'revisi' ? 'Kirim catatan revisi ke ' + nm + '? Email akan terkirim otomatis.' : 'Terima tahap ini dan buka tahap berikutnya untuk ' + nm + '? Email akan terkirim otomatis.')) return;
+    var stg = (S.detail.stages || []).filter(function (s) { return s.rounds.some(function (r) { return r.id === id; }); })[0], useStamp = dec === 'diterima' && stg && STAMP_ST[stg.key] && !isUji(S.detail.profile);
+    if (!confirm(dec === 'revisi' ? 'Kirim catatan revisi ke ' + nm + '? Email akan terkirim otomatis.' : 'Terima tahap ini dan buka tahap berikutnya untuk ' + nm + '? Email akan terkirim otomatis.' + (useStamp ? '\n\nStempel persetujuan bertanggal hari ini dibubuhkan otomatis pada naskah (halaman persetujuan, di atas nama pembimbing).' : ''))) return;
     return guard(async function () {
       var f = $('#lec-' + id).files[0], lec = null;
       if (f) { if (f.size > S.me.config.maxMb * 1048576) throw new Error('Berkas lampiran terlalu besar.'); lec = { name: f.name, b64: await toB64(f) }; }
       var tt = $('#title-' + id), inc = $('#inc-' + id).checked;
-      var r = await api('decide', { submissionId: id, decision: dec, note: dec === 'revisi' || inc ? note : '', closingNote: $('#close-' + id).value, newTitle: tt ? tt.value : '', lecturerFile: lec });
+      var stampPng = null, stampErr = false;
+      if (useStamp) { try { stampPng = await makeStamp(); } catch (e) { console.error(e); stampErr = true; } }
+      var r = await api('decide', { submissionId: id, decision: dec, note: dec === 'revisi' || inc ? note : '', closingNote: $('#close-' + id).value, newTitle: tt ? tt.value : '', lecturerFile: lec, stampPng: stampPng || undefined });
       store.del('draft_' + id); await refreshAfter();
-      toast(r.mailed ? 'Terkirim dan email notifikasi dikirim' + (r.titleSuggest ? ' beserta saran judul.' : '.') : 'Tersimpan, tetapi email gagal dikirim (kuota?).', r.mailed ? '' : 'err');
+      var msg = r.mailed ? 'Terkirim dan email notifikasi dikirim' + (r.titleSuggest ? ' beserta saran judul.' : '.') : 'Tersimpan, tetapi email gagal dikirim (kuota?).', bad = !r.mailed;
+      if (useStamp) {
+        if (r.stamp && r.stamp.placed) msg += ' Stempel persetujuan sudah dipasang pada naskah.';
+        else { bad = true; msg += stampErr ? ' Stempel gagal dibuat di browser ini.' : ' Stempel belum terpasang otomatis' + (r.stamp && r.stamp.reason ? ' (' + r.stamp.reason + ')' : '') + '. Unduh stempel bertanggal pada tahap ini lalu tempel manual.'; }
+      }
+      toast(msg, bad ? 'err' : '');
     }, 'Mengirim…');
   },
   forgot: async function () {
@@ -2152,6 +2260,12 @@ setInterval(function () {
   if (/PASTE_/.test(CONFIG.GAS_URL + CONFIG.FIREBASE_API_KEY)) {
     $('#app').innerHTML = '<main class="wrap"><div class="card"><h2>Konfigurasi belum diisi</h2><p class="muted">Isi GAS_URL dan FIREBASE_API_KEY di bagian CONFIG pada index.html.</p></div></main>'; return;
   }
+  var cek = (new URLSearchParams(location.search).get('cek') || '').trim();
+  if (cek) { /* tautan dari QR tanda tangan digital: halaman publik tanpa login */
+    S.view = 'verify'; S.cek = cek.toUpperCase().slice(0, 20); render();
+    try { S.cekRes = await api('sigVerify', { code: S.cek }, true); } catch (e) { S.cekRes = { valid: false, err: e.message }; }
+    render(); return;
+  }
   var rt = store.get('bka_rt');
   if (rt) {
     S.auth = { idToken: '', refreshToken: rt, exp: 0 };
@@ -2160,6 +2274,5 @@ setInterval(function () {
   render();
 })();
 </script>
-<script src="riset.js"></script>
 </body>
 </html>
