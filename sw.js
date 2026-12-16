@@ -1,6 +1,6 @@
 /* Service worker E-Theses System. Hanya menyimpan cangkang aplikasi (HTML, ikon).
    Data bimbingan dan berkas tidak pernah disimpan di perangkat. */
-var VER = 'etheses-v4';
+var VER = 'etheses-v5';
 var SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'logo.png', 'favicon-64.png'];
 
 self.addEventListener('install', function (e) {
