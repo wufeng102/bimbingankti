@@ -1597,8 +1597,8 @@ function jurnalCard() {
 function jurnalModal() {
   var sel = function (id, opts) { return '<select class="inp" id="' + id + '">' + opts.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select>'; };
   openModal('<div class="card mdbox" style="max-width:780px"><h2 style="margin:0">Rekomendasi jurnal</h2>' +
-    '<p class="muted">Data bersumber dari Scimago (peringkat SJR Scopus), DOAJ, dan daftar SINTA yang dimasukkan dosen. Selalu cek situs resmi jurnal sebelum mengirim naskah.</p>' +
-    '<div class="grid2"><label class="f">Indeks' + sel('jr_indeks', [['semua', 'Semua'], ['scopus', 'Scopus (semua kuartil)'], ['q12', 'Scopus Q1 atau Q2'], ['sinta', 'SINTA 1 sampai 6'], ['sinta12', 'SINTA 1 atau 2'], ['doaj', 'DOAJ']]) + '</label>' +
+    '<p class="muted">Data dari Master Jurnal Pemasaran: jurnal Scopus (peringkat SJR) dan jurnal SINTA yang dihimpun mahasiswa bimbingan dan diperiksa dosen. Selalu cek situs resmi jurnal sebelum mengirim naskah.</p>' +
+    '<div class="grid2"><label class="f">Indeks' + sel('jr_indeks', [['semua', 'Semua'], ['scopus', 'Scopus (semua kuartil)'], ['q12', 'Scopus Q1 atau Q2'], ['sinta', 'SINTA 1 sampai 6'], ['sinta12', 'SINTA 1 atau 2']]) + '</label>' +
     '<label class="f">Fokus' + sel('jr_fokus', [['semua', 'Nasional dan internasional'], ['nasional', 'Nasional'], ['internasional', 'Internasional']]) + '</label>' +
     '<label class="f">Biaya' + sel('jr_apc', [['semua', 'Semua'], ['gratis', 'Gratis (tanpa APC)'], ['maks', 'Batas biaya']]) + '</label>' +
     '<label class="f">Batas biaya (juta rupiah)<input class="inp" id="jr_maks" type="number" min="0" step="0.5" placeholder="mis. 3"></label></div>' +
@@ -1616,13 +1616,15 @@ function jrBadges(j) {
 }
 function jrItem(j, i) {
   var a = j.apc, apc = a.status === 'gratis' ? 'Gratis (tanpa APC)' : a.status === 'berbayar' ? esc(a.jumlah || '') + ' ' + esc(a.mata || '') + (a.usd ? ' (kisaran ' + jrRupiah(+a.usd) + ')' : '') : 'Belum ada data biaya';
-  var wk = j.minggu ? '± ' + esc(j.minggu) + ' minggu (laporan pengelola ke DOAJ)' : 'Belum ada data';
+  var wk = j.periode ? 'terbit ' + esc(j.periode) : j.minggu ? '± ' + esc(j.minggu) + ' minggu (laporan pengelola ke DOAJ)' : 'Belum ada data';
+  var mt = j.mutu === 'A' ? '<span class="tag g">Data sudah dicocokkan dengan situs jurnal</span>' : j.mutu ? '<span class="tag a">Data belum sepenuhnya dicek, periksa situs jurnal</span>' : '';
   var cocok = j.cocok ? '<span class="tag ' + (j.cocok === 'tinggi' ? 'g' : j.cocok === 'sedang' ? 'a' : '') + '">Kecocokan topik: ' + esc(j.cocok) + '</span>' : '';
   return '<div class="sg"><b>' + (i + 1) + '. ' + (j.url ? '<a href="' + esc(j.url) + '" target="_blank" rel="noopener">' + esc(j.nama) + '</a>' : esc(j.nama)) + '</b>' +
     '<small>' + esc(j.penerbit || '') + (j.negara ? ' · ' + esc(j.negara) : '') + (j.issn ? ' · ISSN ' + esc(j.issn) : '') + '</small>' +
     '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + jrBadges(j) + ' ' + cocok + '</div>' +
     (j.alasan ? '<p>' + esc(j.alasan) + '</p>' : '') +
-    '<p style="font-size:.88rem"><b>Biaya:</b> ' + apc + '<br><b>Waktu terbit:</b> ' + wk + (j.kategori ? '<br><b>Bidang:</b> ' + esc(j.kategori) : '') + '</p></div>';
+    '<p style="font-size:.88rem"><b>Biaya:</b> ' + apc + '<br><b>Periode terbit:</b> ' + wk + (j.kategori ? '<br><b>Bidang:</b> ' + esc(j.kategori) : '') +
+      (j.submit ? '<br><b>Kirim naskah:</b> <a href="' + esc(j.submit) + '" target="_blank" rel="noopener">halaman submit jurnal</a>' : '') + (j.email ? '<br><b>Email pengelola:</b> ' + esc(j.email) : '') + '</p>' + (mt ? '<div>' + mt + '</div>' : '') + '</div>';
 }
 function jrResult(d) {
   var m = d.meta || {}, h = '';
@@ -1704,6 +1706,8 @@ function jurnalAdminModal(st) {
   openModal('<div class="card mdbox" style="max-width:700px"><h2 style="margin:0">Basis data jurnal</h2>' +
     '<p class="muted">Terisi: <b>' + st.total + '</b> jurnal (Scopus ' + st.scopus + ', Q1 atau Q2 ' + st.q12 + ', SINTA ' + st.sinta + ', DOAJ ' + st.doaj + '; biaya diketahui ' + st.apc + ', waktu terbit diketahui ' + st.minggu + ')' + (st.tahun ? '. Data tahun ' + esc(st.tahun) : '') + (st.importAt ? '. Impor terakhir ' + esc(fmt(st.importAt)) : '') + '.</p>' +
     '<p class="muted" style="font-size:.88rem">Unduh berkas resmi lalu pilih di bawah. Scimago: scimagojr.com, menu Journal Rankings, tombol Download data (CSV). DOAJ: doaj.org/csv. SINTA (opsional): CSV buatan sendiri dengan kolom issn, nama, sinta. Semua dibaca dan digabung di peramban Anda, lalu dikirim bertahap.</p>' +
+    '<div class="note"><small>Data bawaan</small><p>Muat Master Jurnal Pemasaran (jurnal Scopus dan SINTA, lengkap dengan biaya, periode terbit, email, dan link submit). Mengganti seluruh isi basis data saat ini.</p><button class="btn primary" data-act="jrSeed">Muat Master Jurnal Pemasaran</button></div>' +
+    '<p class="muted" style="font-size:.88rem;margin-top:14px">Atau gabungkan dari berkas resmi sendiri:</p>' +
     '<label class="f">Scimago SJR (.csv)<input class="inp" type="file" id="jf_sc" accept=".csv,text/csv"></label>' +
     '<label class="f">DOAJ (.csv)<input class="inp" type="file" id="jf_do" accept=".csv,text/csv"></label>' +
     '<label class="f">SINTA (.csv, opsional)<input class="inp" type="file" id="jf_si" accept=".csv,text/csv"></label>' +
@@ -2053,6 +2057,19 @@ var ACT = {
     return guard(async function () { var d = await api('jurnalRekomendasi', body); $('#jrOut').innerHTML = jrResult(d); $('#jrOut').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 'Mencari jurnal…');
   },
   jrAdmin: function () { return guard(async function () { jurnalAdminModal(await api('adminJurnalStatus')); }, 'Memuat…'); },
+  jrSeed: function () {
+    if (!confirm('Muat Master Jurnal Pemasaran dan mengganti seluruh isi basis data jurnal saat ini?')) return;
+    return guard(async function () {
+      var res = await fetch('jurnal-master.json?v=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) throw new Error('Berkas jurnal-master.json tidak ditemukan di GitHub Pages. Unggah berkas itu bersama index.html.');
+      var rows = await res.json(), sent = 0;
+      for (var i = 0; i < rows.length; i += 400) {
+        var r = await api('adminJurnalImport', { mode: i === 0 ? 'replace' : 'append', rows: rows.slice(i, i + 400) });
+        sent += r.added; $('#jrAdm').innerHTML = '<p>Mengirim… ' + sent + ' dari ' + rows.length + '</p>';
+      }
+      jurnalAdminModal(await api('adminJurnalStatus')); toast('Master Jurnal dimuat: ' + sent + ' jurnal.');
+    }, 'Memuat jurnal…');
+  },
   jrParse: function () {
     return guard(async function () {
       var sc = await readText('jf_sc'), dj = await readText('jf_do'), si = await readText('jf_si');
