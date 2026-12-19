@@ -1042,7 +1042,7 @@ function adminListView() {
     return !q || (u.nama + ' ' + u.npm + ' ' + u.judul).toLowerCase().indexOf(q) >= 0;
   }).sort(function (a, b) { return (b.waiting - a.waiting) || String(a.nama).localeCompare(b.nama); });
   var fl = [['all', 'Semua'], ['wait', 'Perlu review'], ['idle', 'Tanpa progres (' + idleN + ')'], ['pend', 'Menunggu persetujuan (' + pendN + ')'], ['uji', 'Diuji (' + ujN + ')'], ['active', 'Berproses'], ['done', 'Selesai']].concat(rejN ? [['rej', 'Ditolak (' + rejN + ')']] : []).map(function (f) { return '<button class="' + (S.flt === f[0] ? 'on' : '') + '" data-act="flt" data-f="' + f[0] + '">' + f[1] + '</button>'; }).join('');
-  var h = '<div class="pg"><h1>Dashboard pembimbing</h1><p>' + esc(today()) + '</p><button class="btn sm" data-act="assets">Pengaturan dokumen</button> <button class="btn sm" data-act="jrAdmin">Basis data jurnal</button> <button class="btn sm" data-act="aiAdmin">Kunci API Claude</button></div>' +
+  var h = '<div class="pg"><h1>Dashboard pembimbing</h1><p>' + esc(today()) + '</p><button class="btn sm" data-act="assets">Pengaturan dokumen</button> <button class="btn sm" data-act="jrAdmin">Basis data jurnal</button> <button class="btn sm" data-act="aiAdmin">Pengaturan Claude</button></div>' +
     aiAutoPanel() + pendPanel(L) + strip([['Seluruh mahasiswa', L.length, '', unv ? unv + ' belum verifikasi email' : 'semua terverifikasi'], ['Berproses', run, 'var(--accent)', 'sedang menyusun'], ['Perlu review', wait.length, wait.length ? 'var(--amber)' : '', 'menunggu catatan Anda'], ['Selesai', done.length, 'var(--green)', 'akun sudah ditutup']]) +
     '<div class="pn"><div class="row"><h3>Status bimbingan</h3><small class="sp"></small><small>' + L.length + ' mahasiswa</small></div>' +
     '<div class="sbar" role="img" aria-label="Selesai ' + done.length + ', perlu review ' + wait.length + ', berproses ' + run + '">' +
@@ -1586,17 +1586,39 @@ function assetModal(st) {
   openModal('<div class="card mdbox"><h2 style="margin:0">Pengaturan dokumen</h2><p class="muted">Logo dan tanda tangan dipakai pada PDF Catatan Proses Bimbingan. Format PNG atau JPG, maksimal 1,5 MB. Tanda tangan paling baik PNG berlatar transparan.</p>' +
     '<label class="f">Logo UMB ' + (st.logo ? '<span class="tag g">tersimpan</span>' : '<span class="tag r">belum ada</span>') + '<input class="inp" type="file" accept="image/png,image/jpeg" data-chg="asset" data-kind="logo"></label>' +
     '<label class="f">Tanda tangan dosen ' + (st.ttd ? '<span class="tag g">tersimpan</span>' : '<span class="tag r">belum ada</span>') + '<input class="inp" type="file" accept="image/png,image/jpeg" data-chg="asset" data-kind="ttd"></label>' +
+    '<h3 style="margin:16px 0 4px">Batas pemakaian harian</h3><p class="muted" style="margin:0 0 6px">Mencegah saldo habis dalam sehari. Isi 0 untuk tanpa batas. Setiap pemeriksaan naskah, saran judul, atau telaah penguji dihitung satu. Hitungan mulai ulang tiap tengah malam (WIB).</p>' +
+    '<div class="muted" style="margin-bottom:6px">Terpakai hari ini: <b>' + st.usedToday + '</b>' + (st.capDay ? ' dari ' + st.capDay : '') + '</div>' +
+    '<div class="row" style="gap:10px;flex-wrap:wrap"><label class="f" style="flex:1;min-width:140px">Total per hari<input class="inp" id="ai_cap_day" type="number" min="0" max="5000" value="' + st.capDay + '"></label>' +
+    '<label class="f" style="flex:1;min-width:140px">Per mahasiswa per hari<input class="inp" id="ai_cap_user" type="number" min="0" max="500" value="' + st.capUser + '"></label></div>' +
+    '<button class="btn sm" data-act="aiCap" style="margin-top:6px">Simpan batas</button>' +
     '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="mdClose">Tutup</button></div></div>');
 }
 
 function aiModal(st) {
-  var tag = !st.set ? '<span class="tag r">belum diisi</span>' : '<span class="tag g">' + (st.custom ? 'kunci pengganti' : 'kunci bawaan') + ' ····' + esc(st.tail) + '</span>';
-  openModal('<div class="card mdbox"><h2 style="margin:0">Kunci API Claude</h2><p class="muted">Dipakai untuk pemeriksaan awal naskah, saran judul, dan telaah penguji. Secara bawaan sistem memakai kunci Claude utama. Bila ingin berganti (misalnya kunci dari email lain), tempel kunci baru di bawah. Kunci tersimpan di server dan tidak pernah ditampilkan kembali.</p>' +
-    '<div class="row" style="justify-content:space-between;align-items:center"><b>Kunci yang dipakai</b>' + tag + '</div>' +
-    '<label class="f">Kunci pengganti<input class="inp" id="ai_key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></label>' +
-    '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn primary sm" data-act="aiSave">Simpan dan pakai</button>' +
-    '<button class="btn sm" data-act="aiTest"' + (st.set ? '' : ' disabled') + '>Uji kunci</button>' +
-    (st.custom ? '<button class="btn sm" data-act="aiClear">Kembali ke kunci bawaan</button>' : '') + '</div><div class="muted" id="ai_res" style="margin-top:6px;min-height:18px"></div>' +
+  function opts(sel) { return st.models.map(function (m) { return '<option value="' + m.id + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.nama) + ' ($' + m.inUsd + ' / $' + m.outUsd + ')</option>'; }).join(''); }
+  var sd = st.saldo, names = { periksa: 'Pemeriksaan naskah', saran: 'Saran judul', uji: 'Telaah penguji' }, sb = '';
+  if (sd) {
+    var by = sd.by || {}, pk = by.periksa, avg = pk && pk.n ? pk.usd / pk.n : 0, low = sd.sisa < 1;
+    sb = '<div style="font-size:1.6rem;font-weight:700;margin:4px 0;color:' + (low ? '#b3261e' : '#1b6b3a') + '">≈ $' + sd.sisa.toFixed(2) + '</div>' +
+      '<div class="muted">Perkiraan sisa saldo. Dicatat $' + sd.awal + ' pada ' + esc(String(sd.at).slice(0, 10)) + ', biaya terpakai sejak itu ≈ $' + sd.spent.toFixed(2) + '.' + (low ? ' <b>Saldo hampir habis, isi ulang.</b>' : '') + '</div>' +
+      (avg ? '<div class="muted">Cukup untuk ≈ ' + Math.floor(sd.sisa / avg) + ' pemeriksaan naskah lagi (rata-rata $' + avg.toFixed(3) + ' per pemeriksaan).</div>' : '');
+    var rows = Object.keys(names).filter(function (k) { return by[k]; }).map(function (k) { return '<tr><td>' + names[k] + '</td><td style="text-align:right">' + by[k].n + '</td><td style="text-align:right">$' + by[k].usd.toFixed(3) + '</td><td style="text-align:right">$' + (by[k].usd / by[k].n).toFixed(3) + '</td></tr>'; }).join('');
+    if (rows) sb += '<table style="width:100%;margin-top:8px;font-size:.9rem"><tr><th style="text-align:left">Fitur</th><th style="text-align:right">Kali</th><th style="text-align:right">Total</th><th style="text-align:right">Rata-rata</th></tr>' + rows + '</table>';
+  } else sb = '<div class="muted">Belum ada saldo yang dicatat. Isi di bawah agar sisa saldo bisa diperkirakan.</div>';
+  openModal('<div class="card mdbox"><h2 style="margin:0">Pengaturan Claude</h2>' +
+    '<div class="row" style="justify-content:space-between;align-items:center;margin-top:6px"><b>Kunci</b>' + (st.set ? '<span class="tag g">kunci Anda terpasang ····' + esc(st.tail) + '</span>' : '<span class="tag r">belum diisi di Code.gs</span>') + '</div>' +
+    '<div class="row" style="gap:8px;margin-top:6px"><button class="btn sm" data-act="aiTest"' + (st.set ? '' : ' disabled') + '>Uji kunci</button></div><div class="muted" id="ai_res" style="min-height:18px;margin-top:4px"></div>' +
+    '<h3 style="margin:14px 0 4px">Model</h3><label class="f">Pemeriksaan naskah dan telaah penguji<select class="inp" id="ai_m_main">' + opts(st.model) + '</select></label>' +
+    '<label class="f">Saran judul dan tugas ringan<select class="inp" id="ai_m_light">' + opts(st.modelLight) + '</select></label>' +
+    '<p class="muted" style="margin:0">Angka dalam kurung: harga dolar per juta token (masuk / keluar). Makin mahal biasanya makin teliti.</p><button class="btn sm" data-act="aiModels" style="margin-top:6px">Simpan model</button>' +
+    '<h3 style="margin:16px 0 4px">Saldo</h3>' + sb +
+    '<div class="row" style="gap:10px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:1">Catat saldo saat ini (USD)<input class="inp" id="ai_saldo" type="number" min="0" step="0.01" placeholder="mis. 5"></label><button class="btn sm" data-act="aiSaldo">Catat saldo</button></div>' +
+    '<p class="muted" style="margin:6px 0 0">Ini perkiraan, bukan angka resmi: Anthropic tidak memberi data saldo ke aplikasi. Catat ulang setelah Anda mengisi saldo, dengan angka dari console.anthropic.com menu Billing.</p>' +
+    '<h3 style="margin:16px 0 4px">Batas pemakaian harian</h3><p class="muted" style="margin:0 0 6px">Isi 0 untuk tanpa batas. Setiap pemeriksaan naskah, saran judul, atau telaah penguji dihitung satu. Hitungan mulai ulang tiap tengah malam (WIB).</p>' +
+    '<div class="muted" style="margin-bottom:6px">Terpakai hari ini: <b>' + st.usedToday + '</b>' + (st.capDay ? ' dari ' + st.capDay : '') + '</div>' +
+    '<div class="row" style="gap:10px;flex-wrap:wrap"><label class="f" style="flex:1;min-width:140px">Total per hari<input class="inp" id="ai_cap_day" type="number" min="0" max="5000" value="' + st.capDay + '"></label>' +
+    '<label class="f" style="flex:1;min-width:140px">Per mahasiswa per hari<input class="inp" id="ai_cap_user" type="number" min="0" max="500" value="' + st.capUser + '"></label></div>' +
+    '<button class="btn sm" data-act="aiCap" style="margin-top:6px">Simpan batas</button>' +
     '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="mdClose">Tutup</button></div></div>');
 }
 
@@ -1620,9 +1642,9 @@ function jurnalModal() {
     '<label class="f">Kata pencarian (opsional, kosongkan agar sesuai judul Anda)<input class="inp" id="jr_q" maxlength="120" placeholder="mis. consumer behavior, halal"></label>' +
     '<details class="note"' + (sv.p ? ' open' : '') + ' style="margin-top:10px"><summary><b>Pencocokan topik dengan AI (opsional)</b></summary>' +
     '<p class="muted" style="font-size:.88rem">Tanpa AI, jurnal dicocokkan lewat kata kunci pada judul. Dengan AI, judul diterjemahkan ke kata kunci dan kategori yang lebih tepat, lalu urutan jurnal dijelaskan alasannya. Anda memakai kunci API milik Anda sendiri. Judul karya Anda dikirim ke penyedia yang dipilih. Kunci hanya tersimpan di peramban ini, tidak disimpan di server, dan terhapus saat Anda keluar.</p>' +
-    '<label class="f">Penyedia AI' + sel('jr_ai', [['', 'Tanpa AI'], ['gemini', 'Google Gemini'], ['claude', 'Anthropic Claude']]) + '</label>' +
+    '<label class="f">Penyedia AI' + sel('jr_ai', [['', 'Tanpa AI'], ['gemini', 'Google Gemini']]) + '</label>' +
     '<label class="f">Kunci API<input class="inp" id="jr_key" type="password" autocomplete="off" spellcheck="false" placeholder="tempel kunci API di sini" value="' + esc(sv.k || '') + '"></label>' +
-    '<p class="muted" style="font-size:.82rem">Gemini: buat kunci di aistudio.google.com/apikey (ada paket gratis, tetapi Google dapat memakai isi yang dikirim untuk memperbaiki produknya). Claude: buat kunci di console.anthropic.com, memerlukan saldo berbayar.</p></details>' +
+    '<p class="muted" style="font-size:.82rem">Buat kunci Gemini gratis di aistudio.google.com/apikey (masuk dengan akun Google, pilih Create API key). Paket gratis ada batas permintaan per menit dan per hari, dan Google dapat memakai isi yang dikirim untuk memperbaiki produknya, jadi cukup kirim judul, bukan naskah.</p></details>' +
     '<div class="row" style="justify-content:flex-end;gap:8px;margin:12px 0"><button class="btn" data-act="mdClose">Tutup</button><button class="btn primary" data-act="jurnalGo">Cari rekomendasi</button></div>' +
     '<div id="jrOut"></div></div>');
 }
@@ -2071,7 +2093,7 @@ var ACT = {
       toast(r.noTtd ? 'Blanko diunduh, tetapi tanda tangan belum diunggah (menu Pengaturan dokumen).' : 'Blanko berita acara bimbingan diunduh.', r.noTtd ? 'err' : '');
     }, 'Menyusun blanko…');
   },
-  jurnalOpen: function () { jurnalModal(); var sv = jrAiSaved(); if (sv.p && $('#jr_ai')) $('#jr_ai').value = sv.p; },
+  jurnalOpen: function () { jurnalModal(); var sv = jrAiSaved(); if (sv.p === 'gemini' && $('#jr_ai')) $('#jr_ai').value = sv.p; },
   jurnalGo: function () {
     var body = { userId: (S.me && S.me.role === 'admin' && S.view === 'adminDetail' && S.detail) ? S.detail.profile.id : undefined, indeks: $('#jr_indeks').value, fokus: $('#jr_fokus').value, apc: $('#jr_apc').value, q: $('#jr_q').value.trim() };
     var ap = $('#jr_ai').value, ak = $('#jr_key').value.trim();
@@ -2081,14 +2103,18 @@ var ACT = {
     return guard(async function () { var d = await api('jurnalRekomendasi', body); $('#jrOut').innerHTML = jrResult(d); $('#jrOut').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 'Mencari jurnal…');
   },
   aiAdmin: function () { return guard(async function () { aiModal(await api('adminAiGet')); }, 'Memuat…'); },
-  aiSave: function () {
-    var k = document.getElementById('ai_key'), v = k ? k.value.trim() : '';
-    if (!v) return toast('Tempel kunci Claude terlebih dulu.', 'err');
-    return guard(async function () { aiModal(await api('adminAiSet', { key: v })); toast('Kunci pengganti dipakai.'); }, 'Menyimpan…');
+  aiModels: function () {
+    var m = document.getElementById('ai_m_main').value, l = document.getElementById('ai_m_light').value;
+    return guard(async function () { aiModal(await api('adminAiSet', { models: true, model: m, modelLight: l })); toast('Model tersimpan.'); }, 'Menyimpan…');
   },
-  aiClear: function () {
-    if (!confirm('Hapus kunci pengganti dan kembali ke kunci bawaan?')) return;
-    return guard(async function () { aiModal(await api('adminAiSet', { clear: true })); toast('Kembali ke kunci bawaan.'); }, 'Memproses…');
+  aiSaldo: function () {
+    var v = document.getElementById('ai_saldo').value.trim();
+    if (v === '') return toast('Isi saldo dalam dolar terlebih dulu.', 'err');
+    return guard(async function () { aiModal(await api('adminAiSet', { saldo: v })); toast('Saldo dicatat.'); }, 'Menyimpan…');
+  },
+  aiCap: function () {
+    var d = document.getElementById('ai_cap_day'), u = document.getElementById('ai_cap_user');
+    return guard(async function () { aiModal(await api('adminAiSet', { caps: true, capDay: d.value, capUser: u.value })); toast('Batas pemakaian tersimpan.'); }, 'Menyimpan…');
   },
   aiTest: function () {
     var out = document.getElementById('ai_res'); if (out) out.textContent = 'Menguji…';
