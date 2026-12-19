@@ -1042,7 +1042,7 @@ function adminListView() {
     return !q || (u.nama + ' ' + u.npm + ' ' + u.judul).toLowerCase().indexOf(q) >= 0;
   }).sort(function (a, b) { return (b.waiting - a.waiting) || String(a.nama).localeCompare(b.nama); });
   var fl = [['all', 'Semua'], ['wait', 'Perlu review'], ['idle', 'Tanpa progres (' + idleN + ')'], ['pend', 'Menunggu persetujuan (' + pendN + ')'], ['uji', 'Diuji (' + ujN + ')'], ['active', 'Berproses'], ['done', 'Selesai']].concat(rejN ? [['rej', 'Ditolak (' + rejN + ')']] : []).map(function (f) { return '<button class="' + (S.flt === f[0] ? 'on' : '') + '" data-act="flt" data-f="' + f[0] + '">' + f[1] + '</button>'; }).join('');
-  var h = '<div class="pg"><h1>Dashboard pembimbing</h1><p>' + esc(today()) + '</p><button class="btn sm" data-act="assets">Pengaturan dokumen</button> <button class="btn sm" data-act="jrAdmin">Basis data jurnal</button></div>' +
+  var h = '<div class="pg"><h1>Dashboard pembimbing</h1><p>' + esc(today()) + '</p><button class="btn sm" data-act="assets">Pengaturan dokumen</button> <button class="btn sm" data-act="jrAdmin">Basis data jurnal</button> <button class="btn sm" data-act="aiAdmin">Kunci API Claude</button></div>' +
     aiAutoPanel() + pendPanel(L) + strip([['Seluruh mahasiswa', L.length, '', unv ? unv + ' belum verifikasi email' : 'semua terverifikasi'], ['Berproses', run, 'var(--accent)', 'sedang menyusun'], ['Perlu review', wait.length, wait.length ? 'var(--amber)' : '', 'menunggu catatan Anda'], ['Selesai', done.length, 'var(--green)', 'akun sudah ditutup']]) +
     '<div class="pn"><div class="row"><h3>Status bimbingan</h3><small class="sp"></small><small>' + L.length + ' mahasiswa</small></div>' +
     '<div class="sbar" role="img" aria-label="Selesai ' + done.length + ', perlu review ' + wait.length + ', berproses ' + run + '">' +
@@ -1403,8 +1403,9 @@ function verifyView() {
 async function buildBeritaAcara(D) {
   var m = D.meta, mag = /^S[23]$/i.test(m.jenjang || ''); // S2/S3 (termasuk artikel S2) memakai template tesis
   var rows = D.rows.map(function (r, i) { return { NO: String(r.no) + '.', TGL: r.tanggal, CAT: r.head + (r.catatan ? '\n' + blankoNote(r.catatan) : ''), PARAF: '1' }; });
+  var art = /artikel/i.test(m.jenis || ''), jn = art ? 'Artikel' : (m.jenis || (mag ? 'Tesis' : 'Skripsi'));
   var zip = await fillDocx(mag ? 'berita-acara-magister.docx' : 'berita-acara-s1.docx',
-    { NAMA: m.nama, NPM: m.npm, TGLTTD: m.tanggal, DOSEN: m.signName }, 'NO', rows, 5, D.ttd, { ttd: D.sigImg ? [5.6, 2.34] : [7.0, 2.9], paraf: [1.2, 0.9] }, D.sigImg);
+    { NAMA: m.nama, NPM: m.npm, TGLTTD: m.tanggal, DOSEN: m.signName, PAKAI: art ? 'pengajuan Artikel' : 'ujian ' + jn, LAMPIR: jn }, 'NO', rows, 3, D.ttd, { ttd: D.sigImg ? [5.6, 2.34] : [7.0, 2.9], paraf: [1.2, 0.9] }, D.sigImg);
   return zip;
 }
 async function makeBlankoBimbingan(milestone, userId) {
@@ -1585,6 +1586,17 @@ function assetModal(st) {
   openModal('<div class="card mdbox"><h2 style="margin:0">Pengaturan dokumen</h2><p class="muted">Logo dan tanda tangan dipakai pada PDF Catatan Proses Bimbingan. Format PNG atau JPG, maksimal 1,5 MB. Tanda tangan paling baik PNG berlatar transparan.</p>' +
     '<label class="f">Logo UMB ' + (st.logo ? '<span class="tag g">tersimpan</span>' : '<span class="tag r">belum ada</span>') + '<input class="inp" type="file" accept="image/png,image/jpeg" data-chg="asset" data-kind="logo"></label>' +
     '<label class="f">Tanda tangan dosen ' + (st.ttd ? '<span class="tag g">tersimpan</span>' : '<span class="tag r">belum ada</span>') + '<input class="inp" type="file" accept="image/png,image/jpeg" data-chg="asset" data-kind="ttd"></label>' +
+    '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="mdClose">Tutup</button></div></div>');
+}
+
+function aiModal(st) {
+  var tag = !st.set ? '<span class="tag r">belum diisi</span>' : '<span class="tag g">' + (st.custom ? 'kunci pengganti' : 'kunci bawaan') + ' ····' + esc(st.tail) + '</span>';
+  openModal('<div class="card mdbox"><h2 style="margin:0">Kunci API Claude</h2><p class="muted">Dipakai untuk pemeriksaan awal naskah, saran judul, dan telaah penguji. Secara bawaan sistem memakai kunci Claude utama. Bila ingin berganti (misalnya kunci dari email lain), tempel kunci baru di bawah. Kunci tersimpan di server dan tidak pernah ditampilkan kembali.</p>' +
+    '<div class="row" style="justify-content:space-between;align-items:center"><b>Kunci yang dipakai</b>' + tag + '</div>' +
+    '<label class="f">Kunci pengganti<input class="inp" id="ai_key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></label>' +
+    '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn primary sm" data-act="aiSave">Simpan dan pakai</button>' +
+    '<button class="btn sm" data-act="aiTest"' + (st.set ? '' : ' disabled') + '>Uji kunci</button>' +
+    (st.custom ? '<button class="btn sm" data-act="aiClear">Kembali ke kunci bawaan</button>' : '') + '</div><div class="muted" id="ai_res" style="margin-top:6px;min-height:18px"></div>' +
     '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="mdClose">Tutup</button></div></div>');
 }
 
@@ -2067,6 +2079,23 @@ var ACT = {
     if (ap) { body.aiProvider = ap; body.aiKey = ak; store.set('jr_ai', JSON.stringify({ p: ap, k: ak })); } else store.del('jr_ai');
     var mk = parseFloat($('#jr_maks').value); if (body.apc === 'maks') { if (!(mk >= 0)) return toast('Isi batas biaya dalam juta rupiah.', 'err'); body.apcMaksUsd = mk * 1000000 / USD_IDR; }
     return guard(async function () { var d = await api('jurnalRekomendasi', body); $('#jrOut').innerHTML = jrResult(d); $('#jrOut').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 'Mencari jurnal…');
+  },
+  aiAdmin: function () { return guard(async function () { aiModal(await api('adminAiGet')); }, 'Memuat…'); },
+  aiSave: function () {
+    var k = document.getElementById('ai_key'), v = k ? k.value.trim() : '';
+    if (!v) return toast('Tempel kunci Claude terlebih dulu.', 'err');
+    return guard(async function () { aiModal(await api('adminAiSet', { key: v })); toast('Kunci pengganti dipakai.'); }, 'Menyimpan…');
+  },
+  aiClear: function () {
+    if (!confirm('Hapus kunci pengganti dan kembali ke kunci bawaan?')) return;
+    return guard(async function () { aiModal(await api('adminAiSet', { clear: true })); toast('Kembali ke kunci bawaan.'); }, 'Memproses…');
+  },
+  aiTest: function () {
+    var out = document.getElementById('ai_res'); if (out) out.textContent = 'Menguji…';
+    return guard(async function () {
+      var r = await api('adminAiTest', {}), o = document.getElementById('ai_res');
+      if (o) { o.textContent = r.ok ? 'Berhasil (' + (r.ms / 1000).toFixed(1) + ' detik): ' + r.teks : 'Gagal: ' + r.err; o.style.color = r.ok ? '#1b6b3a' : '#b3261e'; }
+    }, 'Menguji kunci…');
   },
   jrAdmin: function () { return guard(async function () { jurnalAdminModal(await api('adminJurnalStatus')); }, 'Memuat…'); },
   jrSeed: function () {
