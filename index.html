@@ -586,11 +586,13 @@ function today() { try { return new Date().toLocaleDateString('id-ID', { weekday
 function miles(stages) {
   var out = [], cur = null;
   stages.forEach(function (s) {
+    if (s.optional && !s.rounds.length) return;
     var acc = !!s.crucial, lab;
-    if (acc) lab = /Proposal|Seminar/i.test(s.label) ? 'ACC Sempro' : /Sidang/i.test(s.label) ? 'ACC Sidang' : 'ACC Submit';
+    if (acc) lab = /Diseminasi/i.test(s.label) ? 'ACC Diseminasi' : /Proposal|Seminar/i.test(s.label) ? 'ACC Sempro' : /Sidang/i.test(s.label) ? 'ACC Sidang' : 'ACC Submit';
     else if (s.group === 'Penguji') lab = 'Revisi uji';
     else if (s.group === 'Awal') lab = 'Judul';
     else if (s.group === 'Bagian Artikel') lab = 'Naskah';
+    else if (s.group === 'Submit dan Seminar' || s.group === 'Setelah Submit') lab = s.group;
     else lab = s.group;
     if (!cur || cur.label !== lab) { cur = { label: lab, done: 0, total: 0, acc: acc, state: '' }; out.push(cur); }
     cur.total++; if (s.state === 'accepted') cur.done++;
@@ -710,14 +712,14 @@ function studentView() {
   var m = S.me, p = m.profile, pr = m.progress, ms = miles(m.stages);
   var revs = 0, subs = 0;
   m.stages.forEach(function (s) { s.rounds.forEach(function (r) { subs++; if (r.decision === 'revisi') revs++; }); });
-  var cur = m.stages.filter(function (s) { return s.state === 'open' || s.state === 'revision' || s.state === 'submitted'; })[0];
+  var cur = m.stages.filter(function (s) { return (s.state === 'open' || s.state === 'revision' || s.state === 'submitted') && !(s.optional && !s.rounds.length); })[0];
   var h = '<section class="hero2"><div class="hrow"><div class="hm"><small>Halo, ' + esc(p.nama) + '</small><h1>' + esc(p.judul) + '</h1>' +
-    '<div class="chips"><span class="chip">' + esc(p.jenis) + ' ' + esc(p.jenjang) + '</span><span class="chip">' + esc(p.konsentrasi) + '</span><span class="chip">NPM ' + esc(p.npm) + '</span>' + (isUji(p) ? '<span class="chip">Diuji: ' + esc(ujiLbl(p)) + '</span>' : '') + '</div><div class="acts" style="margin-top:10px"><button class="btn sm" data-act="karyaEdit">Ubah judul</button></div></div>' +
+    '<div class="chips"><span class="chip">' + esc(p.jenis) + ' ' + esc(p.jenjang) + '</span><span class="chip">' + esc(p.pendekatan || 'Kuantitatif') + '</span><span class="chip">' + esc(p.konsentrasi) + '</span><span class="chip">NPM ' + esc(p.npm) + '</span>' + (isUji(p) ? '<span class="chip">Diuji: ' + esc(ujiLbl(p)) + '</span>' : '') + '</div><div class="acts" style="margin-top:10px"><button class="btn sm" data-act="karyaEdit">Ubah judul</button></div></div>' +
     '<div class="pc"><div class="ring" style="--p:' + pr.pct + '"><b>' + pr.pct + '%</b></div><small>' + pr.done + ' dari ' + pr.total + ' tahap selesai</small></div></div>' + jalur(ms) + '</section>';
   if (!isUji(p) && m.config.waGroup) h += '<a class="wag" href="' + esc(m.config.waGroup) + '" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12.04 2a9.93 9.93 0 0 0-8.5 15.1L2 22l5.05-1.5A9.93 9.93 0 1 0 12.04 2Zm0 18.1c-1.5 0-2.97-.4-4.25-1.17l-.3-.18-3 .88.9-2.93-.2-.31a8.1 8.1 0 1 1 6.85 3.71Zm4.44-6.07c-.24-.12-1.44-.71-1.66-.79-.22-.08-.39-.12-.55.12-.16.24-.63.79-.77.95-.14.16-.28.18-.52.06-.24-.12-1.02-.38-1.94-1.2-.72-.64-1.2-1.43-1.34-1.67-.14-.24-.02-.37.1-.49.11-.11.24-.28.36-.42.12-.14.16-.24.24-.4.08-.16.04-.3-.02-.42-.06-.12-.55-1.32-.75-1.8-.2-.47-.4-.41-.55-.42h-.47c-.16 0-.42.06-.64.3-.22.24-.84.82-.84 2s.86 2.32.98 2.48c.12.16 1.7 2.6 4.12 3.64.58.25 1.03.4 1.38.51.58.18 1.1.16 1.52.1.46-.07 1.44-.59 1.64-1.16.2-.57.2-1.06.14-1.16-.06-.1-.22-.16-.46-.28Z"/></svg><span>Gabung ke Grup WA Bimbingan Andi Azhar</span></a>';
   h += strip([['Tahap selesai', pr.done, 'var(--green)', 'dari ' + pr.total + ' tahap'], ['Tahap tersisa', pr.total - pr.done, '', 'sampai selesai'], ['Pengajuan', subs, '', 'dokumen terkirim'], ['Revisi diminta', revs, revs ? 'var(--amber)' : '', 'dari dosen']]);
   if (cur) {
-    var txt = cur.state === 'open' ? 'Unggah dokumen DOCX untuk tahap ini.' : cur.state === 'revision' ? 'Dosen meminta revisi. Baca catatannya, perbaiki naskah, lalu unggah ulang.' : 'Dokumen sudah terkirim dan menunggu pemeriksaan dosen.';
+    var txt = cur.state === 'open' ? 'Unggah dokumen untuk tahap ini (' + (cur.ext || ['docx']).join(', ').toUpperCase() + ').' : cur.state === 'revision' ? 'Dosen meminta revisi. Baca catatannya, perbaiki naskah, lalu unggah ulang.' : 'Dokumen sudah terkirim dan menunggu pemeriksaan dosen.';
     var last = cur.rounds[cur.rounds.length - 1];
     h += '<div class="card next ' + (cur.state === 'revision' ? 'rev' : cur.state === 'submitted' ? 'sub' : '') + '"><div class="nx"><small>Langkah saat ini' + (cur.crucial ? ' (persetujuan penting)' : '') + '</small><h2>' + esc(cur.label) + '</h2><p class="muted">' + txt + '</p></div><div class="nb">' +
       (cur.state === 'submitted' ? '<a class="btn wa" target="_blank" rel="noopener" href="' + waLink(cur, last.version) + '">Kabari dosen lewat WhatsApp</a>' : '') +
@@ -1069,7 +1071,7 @@ function adminDetailView() {
   var d = S.detail, p = d.profile, ms = miles(d.stages);
   var h = '<div style="padding:18px 0 0"><button class="btn sm ghost" data-act="back">‹ Daftar mahasiswa</button></div>' +
     '<section class="hero2" style="margin-top:12px"><div class="hrow"><div class="hm"><small>' + esc(p.nama) + ', NPM ' + esc(p.npm) + '</small><h1>' + esc(p.judul) + '</h1>' +
-    '<div class="chips"><span class="chip">' + esc(p.jenis) + ' ' + esc(p.jenjang) + '</span><span class="chip">' + esc(p.konsentrasi) + '</span><span class="chip">' + (p.status === 'closed' ? 'Akun ditutup' : p.approval === 'pending' ? 'Menunggu persetujuan' : 'Akun aktif') + '</span>' + (isUji(p) ? '<span class="chip">Diuji: ' + esc(ujiLbl(p)) + '</span>' : '') + '</div>' +
+    '<div class="chips"><span class="chip">' + esc(p.jenis) + ' ' + esc(p.jenjang) + '</span><span class="chip">' + esc(p.pendekatan || 'Kuantitatif') + '</span><span class="chip">' + esc(p.konsentrasi) + '</span><span class="chip">' + (p.status === 'closed' ? 'Akun ditutup' : p.approval === 'pending' ? 'Menunggu persetujuan' : 'Akun aktif') + '</span>' + (isUji(p) ? '<span class="chip">Diuji: ' + esc(ujiLbl(p)) + '</span>' : '') + '</div>' +
     '<div class="acts"><a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + esc(p.wa) + '">WhatsApp</a><a class="btn sm" href="mailto:' + esc(p.email) + '">Email</a>' +
     (p.approval === 'pending' ? '<button class="btn sm good" data-act="approve" data-dec="approve" data-id="' + p.id + '">Setujui pendaftar</button><button class="btn sm warn" data-act="approve" data-dec="reject" data-id="' + p.id + '">Tolak</button>' : '') +
     (p.hasRiwayat ? '<button class="btn sm good" data-act="dl" data-kind="riwayat" data-id="' + p.id + '">Unduh riwayat revisi (PDF)</button>' : '') +
@@ -1090,7 +1092,7 @@ function adminDetailView() {
 
 
 function timeline(stages, admin) {
-  var cur = stages.filter(function (s) { return s.state === 'open' || s.state === 'revision' || s.state === 'submitted'; })[0];
+  var cur = stages.filter(function (s) { return (s.state === 'open' || s.state === 'revision' || s.state === 'submitted') && !(s.optional && !s.rounds.length); })[0];
   var h = '', lg = '';
   stages.forEach(function (s) {
     if (s.group !== lg) { h += '<div class="grp">' + esc(s.group) + '</div>'; lg = s.group; }
@@ -1104,7 +1106,7 @@ function timeline(stages, admin) {
     } else body += s.rounds.map(function (r) { return roundHtml(r, admin); }).join('');
     if (!admin && (s.state === 'open' || s.state === 'revision')) {
       if (s.key === 'acc-submit') body += '<label class="f">Jurnal tujuan terbit<input class="inp" id="jt-acc" maxlength="150" placeholder="nama jurnal yang akan Anda tuju" value="' + esc(S.me.profile.jurnalTarget || '') + '"></label>';
-      body += '<label class="drop"><input type="file" accept=".docx" hidden data-chg="pick" data-key="' + s.key + '"><b>' + (s.state === 'revision' ? 'Unggah revisi (DOCX)' : 'Pilih berkas DOCX') + '</b><small>Maksimal ' + S.me.config.maxMb + ' MB</small></label>'; }
+      body += '<label class="drop"><input type="file" accept="' + (s.ext || ['docx']).map(function (x) { return '.' + x; }).join(',') + '" hidden data-chg="pick" data-key="' + s.key + '"><b>' + (s.state === 'revision' ? 'Unggah revisi' : 'Pilih berkas') + ' (' + (s.ext || ['docx']).join(', ').toUpperCase() + ')' + '</b><small>Maksimal ' + S.me.config.maxMb + ' MB</small></label>'; }
     if (!admin && s.state === 'submitted') {
       var last = s.rounds[s.rounds.length - 1];
       body += '<div class="banner"><b>Dokumen terkirim.</b><p class="muted" style="margin:4px 0 10px;font-size:.9rem">Kabari dosen agar segera diperiksa.</p>' +
@@ -1367,7 +1369,7 @@ async function sigImage(sig) {
   } catch (e) { console.error(e); return null; }
 }
 /* stempel persetujuan bertanggal tulisan tangan (tanggal pembubuhan = hari ini, WIB) */
-var STAMP_ST = { 'acc-sempro': 1, 'acc-sidang': 1, 'acc-submit': 1 };
+var STAMP_ST = { 'acc-sempro': 1, 'acc-sidang': 1, 'acc-submit': 1, 'acc-diseminasi': 1 };
 async function makeStamp() {
   var img = new Image(); img.src = 'stempel-acc.png'; await img.decode();
   var ff = new FontFace('TulisanTangan', 'url(fonts/caveat-latin-500-normal.woff2)'); await ff.load(); document.fonts.add(ff);
@@ -1405,7 +1407,7 @@ async function buildBeritaAcara(D) {
   var rows = D.rows.map(function (r, i) { return { NO: String(r.no) + '.', TGL: r.tanggal, CAT: r.head + (r.catatan ? '\n' + blankoNote(r.catatan) : ''), PARAF: '1' }; });
   var art = /artikel/i.test(m.jenis || ''), jn = art ? 'Artikel' : (m.jenis || (mag ? 'Tesis' : 'Skripsi'));
   var zip = await fillDocx(mag ? 'berita-acara-magister.docx' : 'berita-acara-s1.docx',
-    { NAMA: m.nama, NPM: m.npm, TGLTTD: m.tanggal, DOSEN: m.signName, PAKAI: art ? 'pengajuan Artikel' : 'ujian ' + jn, LAMPIR: jn }, 'NO', rows, 3, D.ttd, { ttd: D.sigImg ? [5.6, 2.34] : [7.0, 2.9], paraf: [1.2, 0.9] }, D.sigImg);
+    { NAMA: m.nama, NPM: m.npm, TGLTTD: m.tanggal, DOSEN: m.signName, PAKAI: art ? (/Diseminasi/i.test(m.milestone) ? 'diseminasi Artikel (pengganti ujian skripsi)' : /Seminar/i.test(m.milestone) ? 'seminar proposal Artikel' : 'pengajuan Artikel ke jurnal') : 'ujian ' + jn, LAMPIR: jn }, 'NO', rows, 3, D.ttd, { ttd: D.sigImg ? [5.6, 2.34] : [7.0, 2.9], paraf: [1.2, 0.9] }, D.sigImg);
   return zip;
 }
 async function makeBlankoBimbingan(milestone, userId) {
@@ -1569,6 +1571,8 @@ function karyaModal() {
     '<p class="muted">' + esc(p.nama) + ', ' + esc(p.jenjang) + '.' + (adm ? '' : ' Jenis karya ilmiah (skripsi atau artikel) diubah oleh dosen pembimbing. Hubungi dosen bila ingin berganti jenis.') + '</p>' +
     (adm ? '<label class="f">Jenis karya ilmiah<select class="inp" id="ky_jenis" data-chg="karyaJenis">' + opts.map(function (o) { return '<option' + (o === p.jenis ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>' : '') +
     '<label class="f">Judul<textarea class="inp" id="ky_judul" maxlength="300" style="min-height:96px">' + esc(p.judul) + '</textarea></label>' +
+    '<label class="f">Pendekatan penelitian<select class="inp" id="ky_pend">' + ['Kuantitatif', 'Kualitatif', 'Campuran'].map(function (o) { return '<option' + (o === (p.pendekatan || 'Kuantitatif') ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>' +
+    '<p class="muted" style="margin:0">Pendekatan menentukan nama dan isi tahapan (misalnya kualitatif tidak memakai hipotesis dan uji statistik) serta cara pemeriksaan naskah. Naskah dan catatan yang sudah ada tetap tersimpan.</p>' +
     '<div id="ky_warn" hidden><p class="muted">Tahapan bimbingan akan mengikuti jenis yang baru. Naskah dan catatan yang sudah ada tidak dihapus: tetap tersimpan dan tetap tampil di Catatan Bimbingan. Tahap Pengajuan Judul tetap dipakai.</p></div>' +
     '<div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px"><button class="btn" data-act="mdClose">Batal</button>' +
     '<button class="btn primary" data-act="karyaSave">Simpan</button></div></div>');
@@ -1781,6 +1785,7 @@ function regFieldsUji() {
     '<label class="f">Tahap yang akan diuji<select class="inp" name="siklus" required><option value="">Pilih</option><option value="sempro">Seminar Proposal</option><option value="sidang">Sidang Akhir</option></select></label></div>' +
     '<div id="ujiJenj" hidden><label class="f">Jenjang<select class="inp" name="jenjang"><option>S1</option><option>S2</option><option>S3</option></select></label></div>' +
     '<label class="f">Judul skripsi / tesis / artikel<textarea class="inp" name="judul" required minlength="10" maxlength="300" style="min-height:84px"></textarea></label>' +
+    '<label class="f">Pendekatan penelitian<select class="inp" name="pendekatan" required><option value="">Pilih</option><option>Kuantitatif</option><option>Kualitatif</option><option>Campuran</option></select></label>' +
     '<div class="grid2"><label class="f">No. WhatsApp<input class="inp" name="wa" type="tel" required placeholder="08xxxxxxxxxx" autocomplete="tel"></label>' +
     '<label class="f">Email<input class="inp" name="email" type="email" required autocomplete="email"></label></div>';
 }
@@ -1793,6 +1798,7 @@ function regFieldsBimbingan() {
     '<label class="f">Konsentrasi<select class="inp" name="konsentrasi" required><option value="">Pilih</option><option>Pemasaran</option><option>MSDM</option></select></label></div>' +
     '<label class="f">Jenis karya ilmiah<select class="inp" name="jenis" required disabled><option value="">Pilih jenjang dahulu</option></select></label>' +
     '<label class="f">Judul tugas akhir (sementara)<textarea class="inp" name="judul" required minlength="10" maxlength="300" style="min-height:84px"></textarea></label>' +
+    '<label class="f">Pendekatan penelitian<select class="inp" name="pendekatan" required><option value="">Pilih</option><option>Kuantitatif</option><option>Kualitatif</option><option>Campuran</option></select></label>' +
     '<div class="grid2"><label class="f">No. WhatsApp<input class="inp" name="wa" type="tel" required placeholder="08xxxxxxxxxx" autocomplete="tel"></label>' +
     '<label class="f">Email<input class="inp" name="email" type="email" required autocomplete="email"></label></div>' +
     '<label class="f">Alamat tempat tinggal<textarea class="inp" name="alamat" required minlength="5" maxlength="300" style="min-height:70px" autocomplete="street-address"></textarea></label>' +
@@ -1955,10 +1961,11 @@ var ACT = {
     var adm = S.me && S.me.role === 'admin', p = adm ? S.detail.profile : S.me.profile;
     var judul = ($('#ky_judul').value || '').replace(/\s+/g, ' ').trim(), jenis = adm ? $('#ky_jenis').value : p.jenis;
     if (judul.length < 10) return toast('Judul minimal 10 karakter.', 'err');
-    if (jenis === p.jenis && judul === p.judul) { closeModal(); return; }
+    var pend = $('#ky_pend').value;
+    if (jenis === p.jenis && judul === p.judul && pend === (p.pendekatan || 'Kuantitatif')) { closeModal(); return; }
     if (jenis !== p.jenis && !confirm('Ubah jenis dari ' + p.jenis + ' menjadi ' + jenis + '?\n\nTahapan bimbingan berganti mengikuti ' + jenis + '. Naskah dan catatan lama tetap tersimpan.')) return;
     return guard(async function () {
-      await api('editKarya', { userId: adm ? p.id : undefined, judul: judul, jenis: jenis });
+      await api('editKarya', { userId: adm ? p.id : undefined, judul: judul, jenis: jenis, pendekatan: pend });
       closeModal();
       if (adm) { await loadDetail(p.id); await loadList(); } else { S.me = Object.assign(await api('me'), { role: 'student' }); }
       render(); toast('Data karya ilmiah diperbarui.');
@@ -2038,7 +2045,7 @@ var ACT = {
     render();
   },
   logout: function () { logout(); },
-  view: function (t) { return openViewer(t.dataset.id, t.dataset.name || 'Naskah'); },
+  view: function (t) { if (!/\.docx$/i.test(t.dataset.name || '')) { toast('Berkas ini bukan DOCX, jadi diunduh untuk dibuka di aplikasi Anda.'); return ACT.dl({ dataset: { kind: 'sub', id: t.dataset.id } }); } return openViewer(t.dataset.id, t.dataset.name || 'Naskah'); },
   vwClose: function () { closeViewer(); },
   vwZ: function (t) { VW.fit = false; VW.zoom = Math.min(2, Math.max(.3, VW.zoom + (+t.dataset.d) * .1)); vwApplyZoom(); },
   vwFit: function () { VW.fit = true; vwApplyZoom(); },
@@ -2207,7 +2214,7 @@ var ACT = {
   decide: function (t) {
     var id = t.dataset.id, dec = t.dataset.dec, note = $('#note-' + id).value.trim(), nm = S.detail.profile.nama;
     if (dec === 'revisi' && note.length < 10) return toast('Tulis catatan revisi terlebih dahulu.', 'err');
-    var stg = (S.detail.stages || []).filter(function (s) { return s.rounds.some(function (r) { return r.id === id; }); })[0], useStamp = dec === 'diterima' && stg && STAMP_ST[stg.key] && !isUji(S.detail.profile);
+    var stg = (S.detail.stages || []).filter(function (s) { return s.rounds.some(function (r) { return r.id === id; }); })[0], useStamp = dec === 'diterima' && stg && STAMP_ST[stg.key] && !isUji(S.detail.profile) && /\.docx$/i.test((stg.rounds.filter(function (r) { return r.id === id; })[0] || {}).fileName || '');
     if (!confirm(dec === 'revisi' ? 'Kirim catatan revisi ke ' + nm + '? Email akan terkirim otomatis.' : 'Terima tahap ini dan buka tahap berikutnya untuk ' + nm + '? Email akan terkirim otomatis.' + (useStamp ? '\n\nStempel persetujuan bertanggal hari ini dibubuhkan otomatis pada naskah (halaman persetujuan, di atas nama pembimbing).' : ''))) return;
     return guard(async function () {
       var f = $('#lec-' + id).files[0], lec = null;
@@ -2271,9 +2278,9 @@ var CHG = {
   },
   pick: function (el) {
     var f = el.files[0], key = el.dataset.key; if (!f) return;
-    if (!/\.docx$/i.test(f.name)) { el.value = ''; return toast('Format berkas harus DOCX.', 'err'); }
+    var stage = S.me.stages.filter(function (s) { return s.key === key; })[0], okExt = (stage && stage.ext) || ['docx'];
+    if (okExt.indexOf((f.name.split('.').pop() || '').toLowerCase()) < 0) { el.value = ''; return toast('Format berkas harus ' + okExt.join(', ').toUpperCase() + '.', 'err'); }
     if (f.size > S.me.config.maxMb * 1048576) { el.value = ''; return toast('Ukuran berkas melebihi ' + S.me.config.maxMb + ' MB.', 'err'); }
-    var stage = S.me.stages.filter(function (s) { return s.key === key; })[0];
     var jt = key === 'acc-submit' ? ($('#jt-acc') ? $('#jt-acc').value.trim() : '') : '';
     if (key === 'acc-submit' && jt.length < 3) { el.value = ''; return toast('Isi dahulu nama jurnal tujuan terbit.', 'err'); }
     if (!confirm('Kirim "' + f.name + '" untuk tahap ' + stage.label + '?')) { el.value = ''; return; }
