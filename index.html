@@ -728,7 +728,7 @@ function studentView() {
   if (m.canFinal) h += '<div class="card"><h2>Seluruh tahapan diterima</h2><p class="muted">Unggah berkas final (PDF atau DOCX). Setelah diunggah, akses akun akan ditutup otomatis.</p>' +
     '<label class="f" style="display:flex;gap:10px;align-items:flex-start;color:var(--text);font-weight:400"><input type="checkbox" id="consentLib" checked style="margin-top:4px;width:18px;height:18px"><span>Izinkan karya saya ditampilkan di perpustakaan bimbingan (hanya dapat dilihat mahasiswa bimbingan yang memiliki akses).</span></label>' +
     '<label class="drop"><input type="file" accept=".pdf,.docx" hidden data-chg="final"><b>Pilih berkas final</b><small>PDF atau DOCX, maksimal ' + m.config.maxMb + ' MB</small></label></div>';
-  h += catatanCard(m.catatan, '') + jurnalCard();
+  h += catatanCard(m.catatan, '') + skillCard() + jurnalCard();
   return h + timeline(m.stages, false);
 }
 
@@ -1634,6 +1634,39 @@ function jurnalCard() {
   return '<div class="card"><h2>Rekomendasi jurnal</h2><p class="muted">Temukan jurnal yang cocok dengan judul penelitian Anda, lengkap dengan indeks (Scopus, SINTA), biaya penerbitan, dan perkiraan waktu terbit.</p>' +
     '<button class="btn primary" data-act="jurnalOpen">Cari jurnal untuk judul saya</button></div>';
 }
+var SK_META = [{"n": 1, "nama": "Menyusun judul penelitian", "fungsi": "Membantu merumuskan judul yang spesifik, sesuai kaidah, dan selaras dengan desain penelitian. Anda mendapat beberapa alternatif judul beserta uji kelayakannya, bukan satu judul asal jadi.", "hasil": "Lima alternatif judul, ujian kaidah tiap judul, satu rekomendasi, dan pertanyaan penelitian turunannya.", "perintah": "Gunakan skill judul penelitian untuk menyusun judul dari topik saya."}, {"n": 2, "nama": "Latar belakang, rumusan masalah, tujuan, dan manfaat", "fungsi": "Menyusun pendahuluan yang mengalir dari konteks, masalah, celah penelitian, sampai tujuan. Setiap klaim harus bersumber, dan rumusan masalah, tujuan, serta metode dijaga agar selaras.", "hasil": "Naskah pendahuluan, rumusan masalah, tujuan, manfaat, dan tabel keselarasan judul-rumusan-tujuan.", "perintah": "Gunakan skill latar belakang untuk menulis pendahuluan penelitian saya."}, {"n": 3, "nama": "Kajian pustaka, kerangka berpikir, dan hipotesis", "fungsi": "Menyusun kajian pustaka yang disintesis, bukan daftar kutipan. Referensi diperiksa keberadaannya lebih dulu. Hasilnya memuat matriks penelitian terdahulu, bagan kerangka, dan hipotesis atau proposisi sesuai pendekatan Anda.", "hasil": "Naskah kajian pustaka, matriks sintesis literatur, gambar kerangka, dan hipotesis atau lensa konseptual.", "perintah": "Gunakan skill kajian pustaka untuk menyusun landasan teori dan kerangka penelitian saya."}, {"n": 4, "nama": "Metode penelitian", "fungsi": "Merancang metode yang dapat dipertanggungjawabkan: desain, sampel atau informan, instrumen, prosedur, etika, dan rencana analisis. Setiap pilihan dihubungkan dengan rumusan masalah.", "hasil": "Naskah metode penelitian, tabel operasionalisasi atau protokol pengumpulan data, perhitungan ukuran sampel bila relevan, dan rencana analisis.", "perintah": "Gunakan skill metode penelitian untuk merancang metode saya."}, {"n": 5, "nama": "Analisis data, hasil, dan pembahasan", "fungsi": "Menganalisis data nyata milik Anda dengan teknik yang paling tepat, menjalankan uji asumsi, lalu membuat tabel dan grafik siap naskah. Pembahasan dibandingkan dengan literatur yang sudah terverifikasi. Tanpa data nyata, skill ini berhenti dan meminta datanya.", "hasil": "Tabel dan grafik beresolusi tinggi, naskah hasil dan pembahasan, serta skrip atau log analisis untuk lampiran.", "perintah": "Gunakan skill analisis hasil untuk menganalisis data yang saya lampirkan."}, {"n": 6, "nama": "Simpulan, abstrak, daftar pustaka, dan finalisasi", "fungsi": "Menutup naskah dengan simpulan yang menjawab rumusan masalah, abstrak, dan daftar pustaka yang dicocokkan dengan sitasi di teks. Tahap akhir memeriksa kewajaran bahasa dan konsistensi seluruh naskah.", "hasil": "Simpulan, saran atau implikasi, abstrak dan kata kunci, daftar pustaka bersih, serta laporan pemeriksaan akhir.", "perintah": "Gunakan skill finalisasi untuk menyusun simpulan, abstrak, dan daftar pustaka naskah saya."}];
+function skillCard() {
+  var p = S.me.profile; if (isUji(p) || (p.tipe && p.tipe !== 'bimbingan')) return '';
+  return '<div class="card"><h2>Skill Claude untuk menulis ' + esc(p.jenis.toLowerCase()) + '</h2><p class="muted">Enam skill penulisan yang disesuaikan dengan karya Anda (' + esc(p.jenis) + ', ' + esc(p.pendekatan || 'Kuantitatif') + '). Setiap skill dijelaskan dulu fungsinya, lalu Anda pasang ke akun Claude Anda sendiri.</p>' +
+    '<button class="btn primary" data-act="skOpen">Lihat skill dan cara memasangnya</button></div>';
+}
+function skillModal() {
+  var p = S.me.profile, pe = p.pendekatan || 'Kuantitatif';
+  var h = '<div class="card mdbox" style="max-width:820px"><h2 style="margin:0">Skill Claude: ' + esc(p.jenis) + ', ' + esc(pe) + '</h2>' +
+    '<p class="muted" style="margin:6px 0 12px">Skill adalah paket petunjuk yang membuat Claude menulis dengan standar tertentu. Enam skill di bawah disusun berurutan dari judul sampai finalisasi dan berubah mengikuti jenis karya dan pendekatan Anda.</p>' +
+    '<div class="note"><small>Cara memasang (sekali untuk tiap skill)</small><ol style="margin:6px 0 0 18px;padding:0;line-height:1.6">' +
+    '<li>Tekan <b>Unduh skill</b> pada skill yang diinginkan. Berkas ZIP tersimpan di perangkat Anda. Jangan diekstrak.</li>' +
+    '<li>Buka <b>claude.ai</b> atau aplikasi Claude dengan akun Anda sendiri, lalu masuk ke <b>Customize, Skills</b> (pada beberapa versi: Settings, Capabilities, Skills).</li>' +
+    '<li>Tekan <b>+</b>, pilih <b>Create skill</b>, lalu <b>Upload a skill</b>, dan pilih berkas ZIP tadi.</li>' +
+    '<li>Aktifkan sakelar skill itu. Pastikan juga fitur eksekusi kode (<b>Code execution</b> atau <b>Run code and use tools</b>) aktif di Settings, Capabilities, karena dibutuhkan untuk grafik dan analisis data.</li></ol></div>' +
+    '<div class="note" style="margin-top:10px"><small>Cara memakai</small><ol style="margin:6px 0 0 18px;padding:0;line-height:1.6">' +
+    '<li>Buka percakapan baru di Claude, lalu ketik perintah seperti contoh pada tiap skill. Lampirkan draf, data, atau daftar rujukan Anda bila diminta.</li>' +
+    '<li>Kerjakan berurutan 1 sampai 6. Simpan hasil tiap tahap, lalu tempel ringkasannya atau unggah berkasnya saat memulai tahap berikutnya.</li>' +
+    '<li>Jawab pertanyaan Claude dengan jujur. Bila ia meminta data atau sumber yang belum Anda punya, ia akan berhenti dan tidak mengarang.</li>' +
+    '<li>Anda tetap penulisnya: baca ulang, periksa setiap sumber (DOI dan isinya), lalu konsultasikan hasilnya ke pembimbing sebelum diunggah di dashboard ini.</li></ol></div>' +
+    '<div class="note" style="margin-top:10px"><small>Sambungkan konektor riset (disarankan, agar rujukan benar-benar ada)</small><p style="margin:4px 0 0">Di Claude versi web atau desktop, buka menu <b>+</b> pada percakapan, pilih <b>Connectors</b>, lalu <b>Connect</b> pada <b>SciSpace</b> (gratis, tanpa login), <b>PubMed</b> (bidang kesehatan), atau <b>Scite</b> (butuh langganan, ada percobaan gratis). Aktifkan sakelarnya di percakapan yang dipakai. Dengan konektor ini skill mencari dan memeriksa sumber lewat basis data, bukan dari ingatan model. Konektor tidak bisa ditambahkan dari aplikasi ponsel. Tetap buka DOI dan baca bagian yang dikutip sebelum naskah diserahkan.</p></div>' +
+    '<div class="note" style="margin-top:10px"><small>Terkunci pada judul Anda</small><p style="margin:4px 0 0">Skill 2 sampai 6 hanya mau bekerja untuk judul yang terdaftar di profil Anda: <b>' + esc(p.judul) + '</b>. Skill 1 hanya untuk pemilik terdaftar. Bila judul Anda berubah, ubah dulu di profil, lalu unduh ulang skill-nya.</p></div>' +
+    '<div class="note" style="margin-top:10px"><small>Perhatikan</small><p style="margin:4px 0 0">Setiap berkas memuat nama, NPM, dan kode pemilik, dan setiap unduhan tercatat di sistem. Skill hanya untuk akun Anda, jadi jangan dikirim ke orang lain. Ikuti juga ketentuan kampus dan jurnal tentang penggunaan AI, termasuk menyatakannya bila diwajibkan. Fitur Skills dapat membutuhkan paket Claude tertentu, periksa di menu Customize.</p></div>' +
+    '<div style="margin-top:14px">';
+  SK_META.forEach(function (m) {
+    h += '<div class="card" style="margin:10px 0;width:100%;max-width:none;box-sizing:border-box;box-shadow:none;border:1px solid #dde3ee"><div class="row" style="justify-content:space-between;gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><small class="muted">Skill ' + m.n + ' dari 6</small><h3 style="margin:2px 0 6px">' + esc(m.nama) + '</h3></div>' +
+      '<button class="btn primary sm" data-act="skDl" data-n="' + m.n + '">Unduh skill</button></div>' +
+      '<p style="margin:0 0 6px"><b>Fungsi:</b> ' + esc(m.fungsi) + '</p><p style="margin:0 0 6px"><b>Hasil:</b> ' + esc(m.hasil) + '</p>' +
+      '<p style="margin:0" class="muted"><b>Contoh perintah:</b> ' + esc(m.perintah) + '</p></div>';
+  });
+  h += '</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="mdClose">Tutup</button></div></div>';
+  openModal(h);
+}
 function jrAiSaved() { try { return JSON.parse(store.get('jr_ai') || 'null') || {}; } catch (e) { return {}; } }
 function jurnalModal() {
   var sv = jrAiSaved();
@@ -2101,6 +2134,13 @@ var ACT = {
       toast(r.noTtd ? 'Blanko diunduh, tetapi tanda tangan belum diunggah (menu Pengaturan dokumen).' : 'Blanko berita acara bimbingan diunduh.', r.noTtd ? 'err' : '');
     }, 'Menyusun blanko…');
   },
+  skOpen: function () { skillModal(); },
+  skDl: function (t) { return guard(async function () {
+    var d = await api('skillGet', { n: +t.dataset.n }); await ensureZip();
+    var z = new window.JSZip(); d.files.forEach(function (f) { z.file(f.path, f.text); });
+    saveBlobAs(await z.generateAsync({ type: 'blob', compression: 'DEFLATE' }), d.folder + '.zip');
+    toast('Berkas diunduh. Lanjutkan ke langkah pemasangan di atas.');
+  }, 'Menyiapkan skill…'); },
   jurnalOpen: function () { jurnalModal(); var sv = jrAiSaved(); if (sv.p === 'gemini' && $('#jr_ai')) $('#jr_ai').value = sv.p; },
   jurnalGo: function () {
     var body = { userId: (S.me && S.me.role === 'admin' && S.view === 'adminDetail' && S.detail) ? S.detail.profile.id : undefined, indeks: $('#jr_indeks').value, fokus: $('#jr_fokus').value, apc: $('#jr_apc').value, q: $('#jr_q').value.trim() };
